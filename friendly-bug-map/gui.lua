@@ -155,7 +155,8 @@ function RuleEditor.list(p)
       local g = r.traitor
       local actors = g.forward and (g.reverse and r.receiver .. " + " .. r.source or r.receiver) or r.source
       local note = block.add { type = "label", caption = L("traitor-summary", actors, g.destination,
-        g.admins and L("traitor-admins") or L("all-members")) }
+        g.admins and L("traitor-admins") or L("all-members"),
+        g.remote and L("traitor-both-views") or L("traitor-nearby")) }
       note.style.single_line = false
       note.style.horizontally_squashable = true
     end
@@ -248,7 +249,10 @@ local function update_grant(box, names, reset)
   local source = names[fields.field_source.selected_index]
   local receiver = names[fields.field_receiver.selected_index]
   local possible = source and receiver and source ~= receiver or false
-  if reset or not possible then section.forward.state, section.reverse.state = false, false end
+  if reset or not possible then
+    section.forward.state, section.reverse.state = false, false
+    if section.settings.remote then section.settings.remote.state = false end
+  end
   section.forward.enabled = possible
   section.reverse.visible = fields.field_two.state
   section.reverse.enabled = possible and fields.field_two.state
@@ -285,6 +289,8 @@ local function grant_controls(box, grant)
   grid.add { type = "checkbox", name = "admins", state = grant.admins or false, caption = L("traitor-admins") }
   grid.add { type = "checkbox", name = "others", state = grant.others or false,
     caption = L("traitor-others"), tooltip = L("traitor-others-help") }
+  grid.add { type = "checkbox", name = "remote", state = grant.remote == true,
+    caption = L("traitor-remote"), tooltip = L("traitor-remote-help") }
   section.add { type = "label", name = "direction_hint", caption = L("traitor-rule-help") }.style.single_line = false
 end
 
@@ -602,7 +608,7 @@ local function read_rule(box, d)
     if reason then return nil, reason, "traitor" end
     r.traitor = { forward = section.forward.state, reverse = section.reverse.state,
       destination = destination, admins = grid.admins.state, others = grid.others.state,
-      range = range, cooldown = cooldown, limit = limit }
+      range = range, cooldown = cooldown, limit = limit, remote = grid.remote and grid.remote.state or false }
   end
   if #r.name < 1 or #r.name > 80 then return nil, L("invalid-name") end
   r.radius = tonumber(r.radius)

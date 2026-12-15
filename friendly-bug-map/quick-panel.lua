@@ -258,6 +258,11 @@ local function refresh(p, frame, teams)
   overview.visible = not page
   b.tools.visible = not page and Traitor.available(p, b.tools.traitor_scope)
   b.tools.traitor.visible = b.tools.visible
+  if b.tools.visible then
+    local hint = L(p.controller_type == defines.controllers.remote and "traitor-remote-hint" or "traitor-hint")
+    b.tools.instructions.caption = hint
+    b.tools.traitor.tooltip = hint
+  end
   local hidden_details = storage.hidden_details[p.index]
   overview.personal.caption = L(hidden_details and "personal-show" or "personal-hide")
   overview.personal.tooltip = L(hidden_details and "show-details" or "hide-details")

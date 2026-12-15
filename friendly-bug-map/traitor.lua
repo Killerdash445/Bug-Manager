@@ -53,12 +53,23 @@ function Traitor.destination_error(actor, source, name)
   end
 end
 
+local function can_select(p)
+  if not p.connected or p.force.get_surface_hidden(p.surface) then return false end
+  if p.controller_type == defines.controllers.character then return p.character and p.character.valid end
+  if p.controller_type ~= defines.controllers.remote
+    or p.physical_controller_type ~= defines.controllers.character then return false end
+  local permissions = p.permission_group or game.permissions.get_group(0)
+  return permissions.allows_action(defines.input_action.remote_view_surface)
+end
+
 function Traitor.available(p, label)
+  if not storage.enabled or not can_select(p) then return false end
   local lines = {}
-  if not storage.enabled or p.force.get_surface_hidden(p.surface) then return false end
+  local remote_view = p.controller_type == defines.controllers.remote
   for source, routes in pairs(storage.routes) do
     for _, route in ipairs(routes) do
       if route.target == p.force.name and permitted(p, route.rule, source)
+        and (not remote_view or route.rule.traitor.remote == true)
         and Rules.surface(route.filter, p.surface)
         and not Traitor.destination_error(p.force, source, route.rule.traitor.destination) then
         if not label then return true end
@@ -71,18 +82,14 @@ function Traitor.available(p, label)
   return #lines > 0
 end
 
-local function local_character(p)
-  return p.connected and p.controller_type == defines.controllers.character
-    and p.character and p.character.valid and not p.force.get_surface_hidden(p.surface)
-end
-
 function Traitor.start(p)
   if not Traitor.available(p) then p.print(L("traitor-denied")) return end
-  if not local_character(p) then p.print(L("traitor-local")) return end
   local stack = p.cursor_stack
   if not stack or stack.valid_for_read or p.cursor_ghost then p.print(L("traitor-empty")) return end
   if not stack.set_stack { name = tool, count = 1 } then p.print(L("traitor-empty")) return end
-  storage.traitor_requests[p.index] = { revision = storage.revision, force = p.force.index }
+  storage.traitor_requests[p.index] = {
+    revision = storage.revision, force = p.force.index, surface = p.surface.index, controller = p.controller_type,
+  }
   p.print(L("traitor-prompt"))
   return true
 end
@@ -98,15 +105,13 @@ local function visible(p, position)
   return p.force.is_chunk_visible(p.surface, { math.floor(position.x / 32), math.floor(position.y / 32) })
 end
 
-local function validate(p, req, entity)
-  if not req or not storage.enabled or req.revision ~= storage.revision
-    or req.force ~= p.force.index or not local_character(p) then return nil, L("traitor-denied") end
+local function validate(p, req, entity, origin)
   if not entity or not entity.valid or entity.type ~= "unit" or entity.surface ~= p.surface
     or (req.source and req.source ~= entity.force.index) then return nil, L("traitor-gone") end
   local pos = entity.position
   if not visible(p, pos) then return nil, L("traitor-visibility") end
   local source = entity.force.name
-  local dx, dy = p.position.x - pos.x, p.position.y - pos.y
+  local dx, dy = origin.x - pos.x, origin.y - pos.y
   local grant
   for _, route in ipairs(storage.routes[source] or {}) do
     if route.target == p.force.name and permitted(p, route.rule, source)
@@ -117,7 +122,11 @@ local function validate(p, req, entity)
     end
   end
   if not grant or (req.grant and req.grant ~= grant) then return nil, L("traitor-denied") end
-  if dx * dx + dy * dy > grant.range ^ 2 then return nil, L("traitor-range", grant.range) end
+  local remote_view = req.controller == defines.controllers.remote
+  if remote_view and grant.remote ~= true then return nil, L("traitor-denied") end
+  if dx * dx + dy * dy > grant.range ^ 2 then
+    return nil, L(remote_view and "traitor-remote-range" or "traitor-range", grant.range)
+  end
   local last = storage.traitor_last[p.index]
   if last and game.tick < last + grant.cooldown * 60 then
     return nil, L("traitor-wait", math.ceil((last + grant.cooldown * 60 - game.tick) / 60))
@@ -126,8 +135,12 @@ local function validate(p, req, entity)
 end
 
 local function check_selection(p, req, units)
+  if not storage.enabled or req.revision ~= storage.revision
+    or req.force ~= p.force.index or req.surface ~= p.surface.index
+    or req.controller ~= p.controller_type or not can_select(p) then return nil, L("traitor-denied") end
+  local origin = p.position
   for _, entity in ipairs(units) do
-    local grant, reason = validate(p, req, entity)
+    local grant, reason = validate(p, req, entity, origin)
     if not grant then return nil, reason end
     if #units > grant.limit then return nil, L("traitor-limit", grant.limit) end
     req.source, req.grant = entity.force.index, grant

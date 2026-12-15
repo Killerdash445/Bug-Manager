@@ -58,7 +58,9 @@ A group labelled **Fox Swarm: 237 bugs** shows where those bugs were last seen t
 
 ### Move a stuck bug to a hostile team
 
-**For players** — Leave remote view, stand near the bugs and clear your cursor. Open **Bug Manager** and choose **Mark a traitor**. Admins can find it on **My map**. Click one bug or drag around several from the same team. Check the selection and destination, then confirm. Clear the cursor (default **Q**) to stop selecting, or choose **Cancel** in the confirmation.
+**For players** — Stand near the bugs and clear your cursor. Open **Bug Manager** and choose **Mark a traitor**. Admins can find it on **My map**. Click one bug or drag around several from the same team. Check the selection and destination, then confirm. Clear the cursor (default **Q**) to stop selecting, or choose **Cancel** in the confirmation.
+
+**Remote view (in development)** — With **Allow remote view** enabled, centre the camera on the bugs, zoom in until you can see them live and use **Mark a traitor** there. Keep the group within range of the centre of the view until you confirm. A last-known marker alone is insufficient. Changing views or surfaces cancels the selection.
 
 The transfer is permanent. Your defences can attack the selected bugs and the bugs can attack your team. Factorio decides what happens in combat. Disabling the rule or removing the mod leaves transferred units on their new team.
 
@@ -69,6 +71,7 @@ The transfer is permanent. Your defences can attack the selected bugs and the bu
 | Destination | Bug Manager creates **traitor** on the first confirmed transfer. A team already using that name is protected. The built-in **enemy** destination must be hostile to the acting team and different from the source. |
 | Range, units, wait | Defaults to 16 tiles, 10 units and 5 seconds per player. Choose 1–128 tiles, 1–50 units and 0–3,600 seconds. |
 | Admins only | Restricts the action to admins on the permitted team. |
+| Allow remote view (in development) | Off by default. Applies to the permitted directions of this rule. Remote range starts at the centre of the view. Nearby and remote selections share a cooldown. |
 | Other units too | Allows eligible modded units alongside vanilla biters and spitters. Review the rule’s filters for soldiers, fish or other creatures first. |
 
 All selected units must be in live view and pass the same permission, surface and unit filters. The first matching grant in rule order sets the limits. If the selection becomes invalid before confirmation, the whole transfer is cancelled. Transfers are logged on the server. A ceasefire before confirmation blocks the transfer. If a source, receiver or destination merges, an admin must review and re-enable affected grants.
