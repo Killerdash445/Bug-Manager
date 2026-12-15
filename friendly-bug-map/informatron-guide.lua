@@ -3,6 +3,7 @@ local pages = {
   [mod] = { "intro", { "start", "player", "admin" }, { "map_reading" } },
   map_controls = { "personal", { "button", "shown", "hidden" }, { "locate" }, { "position" } },
   sharing = { "first_rule", { "direction" }, { "outputs", "markers", "discover", "refresh" }, { "apply" } },
+  traitors = { "traitors", { "mark", "pick", "review", "result" }, { "permission" }, { "destinations" } },
   team_display = { "team_controls", { "presets", "minimal", "balanced", "detailed" }, { "source" }, { "example_name" } },
   marker_style = { "style", { "counts", "icon_min", "label_min", "nest_slots" }, { "identity" }, { "example_style" } },
   surfaces = { "filters", { "surfaces", "all", "allow", "block" }, { "future" }, { "creatures" } },
@@ -53,7 +54,7 @@ end
 
 remote.add_interface(mod, {
   informatron_menu = function()
-    return { map_controls = 1, sharing = 1, team_display = 1, marker_style = 1, surfaces = 1, troubleshooting = 1 }
+    return { map_controls = 1, sharing = 1, traitors = 1, team_display = 1, marker_style = 1, surfaces = 1, troubleshooting = 1 }
   end,
   informatron_page_content = page_content,
 })

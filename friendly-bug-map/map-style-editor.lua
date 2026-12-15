@@ -7,16 +7,20 @@ local identity = { "prefix", "colour" }
 
 local function form(parent, name, fields, numeric)
   local box = parent.add { type = "flow", name = name, direction = "vertical" }
+  box.style.horizontally_stretchable = true
+  box.style.vertical_spacing = 6
   local grid = box.add { type = "table", name = "fields", column_count = 2 }
+  grid.style.horizontally_stretchable = true
+  grid.style.vertical_spacing = 5
   for _, key in ipairs(fields) do
-    grid.add { type = "label", caption = L(key), tooltip = L(key .. "-hint") }
+    grid.add { type = "label", caption = L(key), tooltip = L(key .. "-hint") }.style.horizontally_stretchable = true
     local input = grid.add { type = "textfield", name = key, numeric = numeric, tooltip = L(key .. "-hint") }
-    input.style.width = 92
+    input.style.width = 144
   end
   box.add {
     type = "button", caption = L("apply-" .. name), name = "apply_" .. name,
     tags = { fbm_quick = "apply_" .. name },
-  }
+  }.style.horizontally_stretchable = true
 end
 
 function Editor.add_limits(options) form(options, "limits", limits, true) end
@@ -49,15 +53,53 @@ local function sync(box, fields, force, source, pref)
   end
 end
 
+local function restore_name(field, force, source, saved)
+  field.text = saved
+  field.tags = { force = force.index, source = source, saved = saved }
+end
+
 function Editor.refresh(options, force, source, pref)
   sync(options.limits, limits, force, nil, pref)
   sync(options.identity, identity, force, source or "", pref)
-  options.identity.enabled = source ~= nil and source ~= ""
+  local field = options.alias_row.alias_field
+  local draft, saved = field.tags, pref.aliases[source] or ""
+  if draft.force ~= force.index or draft.source ~= source
+    or (draft.saved ~= saved and field.text == draft.saved) then
+    restore_name(field, force, source, saved)
+  end
+  field.enabled = source ~= nil and source ~= ""
+  options.alias_row.apply_alias.enabled = field.enabled
+  options.identity.enabled = field.enabled
+end
+
+local function valid_label(value, limit)
+  local _, length = value:gsub("[^\128-\191]", "")
+  return length <= limit and not value:find("[%c%[%]]")
+end
+
+local function apply_name(p, field, source, pref)
+  local draft, saved = field.tags, pref.aliases[source] or ""
+  if draft.force ~= p.force.index or draft.source ~= source or draft.saved ~= saved then
+    restore_name(field, p.force, source, saved)
+    p.print(L("alias-changed"))
+    return
+  end
+  local name = field.text:match("^%s*(.-)%s*$")
+  if not valid_label(name, 64) then
+    p.print(L("alias-error"))
+    return
+  end
+  restore_name(field, p.force, source, name)
+  if name == saved then return end
+  pref.aliases[source] = name ~= "" and name or nil
+  return "labels"
 end
 
 -- Return the scope of an accepted change so cosmetic edits can reuse existing markers.
-function Editor.apply(p, options, source, pref, editing_limits)
+function Editor.apply(p, options, source, pref, action)
+  local editing_limits = action == "apply_limits"
   if not editing_limits and (not source or source == "") then return end
+  if action == "apply_alias" then return apply_name(p, options.alias_row.alias_field, source, pref) end
   local box, fields = options.identity, identity
   if editing_limits then box, fields, source = options.limits, limits, nil end
   local saved, draft = values(pref, source), box.tags
@@ -81,8 +123,7 @@ function Editor.apply(p, options, source, pref, editing_limits)
   else
     local prefix = entered[1]:match("^%s*(.-)%s*$")
     local colour = entered[2]:match("^%s*(.-)%s*$"):upper()
-    local _, length = prefix:gsub("[^\128-\191]", "")
-    if length > 12 or prefix:find("[%c%[%]]") or (colour ~= "" and not colour:match("^#%x%x%x%x%x%x$")) then
+    if not valid_label(prefix, 12) or (colour ~= "" and not colour:match("^#%x%x%x%x%x%x$")) then
       p.print(L("identity-error"))
       return
     end

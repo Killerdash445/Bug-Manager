@@ -2,6 +2,7 @@ local Text = require("ui-text")
 local L = Text.get
 local Rules = require("rules")
 local Tracker = require("tracker")
+local Traitor = require("traitor")
 
 local RuleEditor = {}
 local root = "fbm_window"
@@ -49,21 +50,24 @@ function RuleEditor.fit(p)
   local f = p.gui.screen[root]
   if not f or not f.body then return end
   local width =
-    math.min(480, math.max(240, math.floor(p.display_resolution.width / p.display_scale) - 56))
+    math.min(560, math.max(240, math.floor(p.display_resolution.width / p.display_scale) - 56))
   local height = math.floor(p.display_resolution.height / p.display_scale)
   local box = f.body
   box.style.width = width
-  box.style.maximal_height = math.max(72, height - 168)
+  local available = math.max(90, height - (f.error and 230 or 144))
+  box.style.maximal_height = available
   local inner = width - 48
   if f.error then
+    if not f.navigation then close(p) return end
+    box.style.minimal_height = math.min(300, available)
     local column = math.floor((inner - 12) / 2)
     for _, field in ipairs({
       box.fields.field_source,
       box.fields.field_receiver,
-      box.filters.field_mode,
+      box.surfaces.field_mode,
       box.filters.field_include,
       box.filters.field_exclude,
-      box.filters.field_surfaces,
+      box.surfaces.field_surfaces,
     }) do
       field.style.width = column
     end
@@ -71,6 +75,14 @@ function RuleEditor.fit(p)
     f.preview.style.maximal_width = width - 8
     f.error.style.maximal_width = width - 8
     box.surface_summary.style.maximal_width = inner
+    box.traitor.direction_hint.style.maximal_width = inner
+    box.traitor.settings.destination.style.width = column
+    for _, label in ipairs({ box.filters_hint, box.surfaces_hint, box.output_hint, box.traitor.info }) do
+      label.style.maximal_width = inner
+    end
+    for _, key in ipairs({ "forward", "reverse" }) do
+      box.traitor[key].style.maximal_width = inner
+    end
   else
     for _, block in pairs(box.children) do
       if block.route then
@@ -90,17 +102,18 @@ function RuleEditor.list(p)
     direction = "vertical",
     horizontal_scroll_policy = "never",
   }
-  local bar = stretch(pane.add { type = "flow" })
+  local bar = stretch(pane.add { type = "flow", name = "summary" })
   bar.style.vertical_align = "center"
   stretch(
     bar.add {
       type = "label",
-      style = "semibold_label",
+      style = "heading_2_label",
       caption = storage.enabled and L("processing-enabled") or L("processing-stopped"),
     }
   )
+  stretch(bar.add { type = "empty-widget" })
   button(bar, L("marker-settings"), "marker_settings")
-  local hint = pane.add { type = "label", caption = L("map-settings-hint") }
+  local hint = pane.add { type = "label", caption = L("rules-scope") }
   hint.style.single_line = false
   hint.style.horizontally_squashable = true
   if #storage.rules == 0 then
@@ -118,6 +131,7 @@ function RuleEditor.list(p)
       header.add { type = "label", name = "rule_name", caption = r.name, style = "heading_2_label" }
     ).style.single_line =
       false
+    stretch(header.add { type = "empty-widget" })
     header.add {
       type = "label",
       name = "status",
@@ -129,8 +143,22 @@ function RuleEditor.list(p)
       type = "label",
       name = "route",
       caption = { "", r.source, r.two and " ↔ " or " → ", r.receiver },
+      style = "semibold_label",
     }.style.single_line =
       false
+    local outputs = {}
+    for _, key in ipairs({ "marker", "discover", "refresh" }) do
+      if r[key] then outputs[#outputs + 1] = L("output-" .. key) end
+    end
+    block.add { type = "label", caption = #outputs > 0 and L("outputs", Text.join(outputs, "  ·  ")) or L("no-output") }
+    if r.traitor then
+      local g = r.traitor
+      local actors = g.forward and (g.reverse and r.receiver .. " + " .. r.source or r.receiver) or r.source
+      local note = block.add { type = "label", caption = L("traitor-summary", actors, g.destination,
+        g.admins and L("traitor-admins") or L("all-members")) }
+      note.style.single_line = false
+      note.style.horizontally_squashable = true
+    end
     local row = stretch(block.add { type = "flow" })
     row.style.top_margin = 4
     for _, action in ipairs({
@@ -182,7 +210,7 @@ local function inherit_checkbox(fields, key, override)
 end
 
 local function show_surfaces(box)
-  local fields = box.filters
+  local fields = box.surfaces
   local override = fields.field_surface_override.state
   local mode = fields.field_mode.selected_index
   local choose = override and mode ~= 1
@@ -191,7 +219,7 @@ local function show_surfaces(box)
   inherit_checkbox(fields, "platform", override)
   inherit_checkbox(fields, "sandbox", override)
   local names, seen = surface_names(fields.field_surfaces.text)
-  box.surface_choices.visible = box.filters.visible and choose
+  box.surface_choices.visible = fields.visible and choose
   for _, el in pairs(box.surface_choices.children) do
     el.state = seen and seen[el.tags.surface] == true or false
     el.enabled = names ~= nil
@@ -215,8 +243,54 @@ local function show_surfaces(box)
   box.surface_summary.caption = summary
 end
 
+local function update_grant(box, names, reset)
+  local section, fields = box.traitor, box.fields
+  local source = names[fields.field_source.selected_index]
+  local receiver = names[fields.field_receiver.selected_index]
+  local possible = source and receiver and source ~= receiver or false
+  if reset or not possible then section.forward.state, section.reverse.state = false, false end
+  section.forward.enabled = possible
+  section.reverse.visible = fields.field_two.state
+  section.reverse.enabled = possible and fields.field_two.state
+  if not section.reverse.enabled then section.reverse.state = false end
+  section.forward.caption = possible and L("traitor-allow", receiver, source) or L("traitor-choose")
+  section.reverse.caption = possible and L("traitor-allow", source, receiver) or L("traitor-choose")
+  section.forward.tooltip = section.forward.caption
+  section.reverse.tooltip = section.reverse.caption
+  local enabled = section.forward.state or section.reverse.state
+  section.settings.visible = enabled
+  section.direction_hint.visible = enabled
+end
+
+local function grant_controls(box, grant)
+  local section = stretch(box.add { type = "flow", name = "traitor", direction = "vertical" })
+  section.add { type = "label", caption = L("traitor-heading"), style = "heading_2_label" }
+  section.add { type = "label", name = "info", caption = L("traitor-info") }.style.single_line = false
+  section.style.vertical_spacing = 6
+  grant = grant or {}
+  for _, key in ipairs({ "forward", "reverse" }) do
+    section.add { type = "checkbox", name = key, state = grant[key] or false,
+      tags = { fbm_field = "preview" }, tooltip = L("traitor-rule-help") }
+  end
+  local grid = table_section(section, "settings")
+  grid.add { type = "label", caption = L("traitor-destination") }
+  grid.add { type = "drop-down", name = "destination", items = { L("traitor-new"), L("traitor-enemy") },
+    selected_index = grant.destination == "enemy" and 2 or 1 }
+  local defaults = { range = 16, cooldown = 5, limit = 10 }
+  for _, key in ipairs({ "range", "limit", "cooldown" }) do
+    grid.add { type = "label", caption = L("traitor-" .. key .. "-field") }
+    grid.add { type = "textfield", name = key, numeric = true,
+      text = tostring(grant[key] or defaults[key]) }.style.width = 78
+  end
+  grid.add { type = "checkbox", name = "admins", state = grant.admins or false, caption = L("traitor-admins") }
+  grid.add { type = "checkbox", name = "others", state = grant.others or false,
+    caption = L("traitor-others"), tooltip = L("traitor-others-help") }
+  section.add { type = "label", name = "direction_hint", caption = L("traitor-rule-help") }.style.single_line = false
+end
+
 local function preview(frame, names)
   local box = frame.body
+  update_grant(box, names)
   local fields, outputs = box.fields, box.outputs
   local enabled = {}
   for _, key in ipairs({ "marker", "discover", "refresh" }) do
@@ -253,9 +327,23 @@ local function show_filters(box)
     end
     field.enabled = override
   end
-  fields.visible = box.advanced.state
-  box.surface_summary.visible = fields.visible
   show_surfaces(box)
+end
+
+local function select_page(frame, page)
+  local box = frame.body
+  for _, tab in pairs(frame.navigation.children) do tab.toggled = tab.name == page end
+  for _, name in ipairs({ "identity", "fields", "outputs", "output_hint", "teams_title", "outputs_title" }) do
+    box[name].visible = page == "sharing"
+  end
+  box.traitor.visible = page == "traitor"
+  box.filters.visible = page == "filters"
+  box.filters_hint.visible = box.filters.visible
+  box.surfaces.visible = page == "surfaces"
+  box.surfaces_hint.visible = box.surfaces.visible
+  box.surface_summary.visible = box.surfaces.visible
+  show_surfaces(box)
+  box.scroll_to_top()
 end
 
 function RuleEditor.field_event(event)
@@ -269,16 +357,16 @@ function RuleEditor.field_event(event)
   local frame = p.gui.screen[root]
   local box = frame.body
   if el.tags.fbm_field == "preview" then
+    if el == box.fields.field_source or el == box.fields.field_receiver then update_grant(box, d.names, true) end
     preview(frame, d.names)
     return
   end
   if el.tags.fbm_field == "filters" then
     show_filters(box)
-    if el == box.advanced then frame.force_auto_center() end
     return
   end
   if el.tags.surface then
-    local field = box.filters.field_surfaces
+    local field = box.surfaces.field_surfaces
     local names, seen = surface_names(field.text)
     if not names or not field.enabled then return end
     local name = el.tags.surface
@@ -299,6 +387,14 @@ end
 
 local function edit(p, r, i)
   local f = window(p, i and L("edit-title") or L("new-title"))
+  local tabs = stretch(f.add { type = "flow", name = "navigation" })
+  tabs.style.horizontal_spacing = 2
+  for _, key in ipairs({ "sharing", "traitor", "filters", "surfaces" }) do
+    local tab = stretch(tabs.add {
+      type = "button", name = key, caption = L("tab-" .. key), tags = { fbm = "page" },
+    })
+    tab.style.minimal_width = 56
+  end
   local box = f.add {
     type = "scroll-pane",
     name = "body",
@@ -306,6 +402,13 @@ local function edit(p, r, i)
     direction = "vertical",
     horizontal_scroll_policy = "never",
   }
+  local function heading(name)
+    local title = box.add { type = "label", name = name, caption = L(name), style = "heading_2_label" }
+    title.style.top_margin = 6
+  end
+  local function hint(name)
+    box.add { type = "label", name = name, caption = L(name) }.style.single_line = false
+  end
   local fields = stretch(box.add { type = "flow", name = "identity" })
   fields.style.vertical_align = "center"
   local function label(key)
@@ -335,7 +438,7 @@ local function edit(p, r, i)
   entry("name", L("rule-name"))
   stretch(fields.add { type = "empty-widget" })
   check("enabled", L("enabled")).tags = { fbm_field = "preview" }
-  box.add { type = "line" }
+  heading("teams_title")
   fields = table_section(box, "fields")
   local names = {}
   for _, force in pairs(game.forces) do
@@ -357,7 +460,7 @@ local function edit(p, r, i)
   choice("receiver", names, r.receiver).tags = { fbm_field = "preview" }
   button(fields, L("swap"), "swap")
   check("two", L("both")).tags = { fbm_field = "preview" }
-  box.add { type = "line" }
+  heading("outputs_title")
   fields = table_section(box, "outputs")
   for _, key in ipairs({ "marker", "discover", "refresh" }) do
     check(key, L(key)).tags = { fbm_field = "preview" }
@@ -365,14 +468,9 @@ local function edit(p, r, i)
   fields.add { type = "empty-widget" }
   entry("radius", L("radius")).tags = { fbm_field = "preview" }
   fields.field_radius.style.width = 76
-  box.add { type = "line" }
-  box.add {
-    type = "checkbox",
-    name = "advanced",
-    caption = L("advanced"),
-    state = false,
-    tags = { fbm_field = "filters" },
-  }
+  hint("output_hint")
+  grant_controls(box, r.traitor)
+  hint("filters_hint")
   fields = table_section(box, "filters")
   check("entity_override", L("entity-override"))
   fields.add { type = "empty-widget" }
@@ -383,8 +481,8 @@ local function edit(p, r, i)
   fields.field_entity_override.tags = { fbm_field = "filters" }
   entry("include", L("field-include"))
   entry("exclude", L("field-exclude"))
-  fields.add { type = "line" }
-  fields.add { type = "line" }
+  hint("surfaces_hint")
+  fields = table_section(box, "surfaces")
   check("surface_override", L("surface-override"))
   fields.add { type = "empty-widget" }
   label("surface-mode")
@@ -404,6 +502,7 @@ local function edit(p, r, i)
     fields["field_" .. key].tags = { fbm_field = "surface" }
   end
   local picker = table_section(box, "surface_choices")
+  picker.style.top_margin = 6
   for _, name in ipairs(surfaces) do
     picker.add {
       type = "checkbox",
@@ -415,14 +514,18 @@ local function edit(p, r, i)
       },
     }
   end
-  box.add { type = "label", name = "surface_summary" }.style.single_line = false
+  local surface_summary = box.add { type = "label", name = "surface_summary", style = "semibold_caption_label" }
+  surface_summary.style.single_line = false
+  surface_summary.style.top_margin = 6
   show_filters(box)
+  select_page(f, "sharing")
   local summary = f.add { type = "label", name = "preview", style = "semibold_caption_label" }
   summary.style.single_line = false
   summary.style.top_margin = 4
   preview(f, names)
   local error_label = f.add { type = "label", name = "error", caption = "" }
   error_label.style.single_line = false
+  error_label.style.font_color = { 1, 0.57, 0.38 }
   error_label.visible = false
   local row = action_bar(f)
   button(row, L("cancel"), "cancel")
@@ -464,7 +567,7 @@ local function read_rule(box, d)
   local r = Rules.new()
   for k, default in pairs(r) do
     local name = "field_" .. k
-    local f = box.fields[name] or box.identity[name] or box.outputs[name] or box.filters[name]
+    local f = box.fields[name] or box.identity[name] or box.outputs[name] or box.filters[name] or box.surfaces[name]
     if not f.enabled and f.tags.custom ~= nil then
       r[k] = f.tags.custom
     elseif type(default) == "boolean" then
@@ -478,6 +581,29 @@ local function read_rule(box, d)
     end
   end
   if not r.source or not r.receiver then return nil, L("need-teams") end
+  local section = box.traitor
+  if section.forward.state or section.reverse.state then
+    if r.source == r.receiver or (section.reverse.state and not r.two)
+      or not game.forces[r.source] or not game.forces[r.receiver]
+      or not (r.marker or r.discover or r.refresh) then return nil, L("traitor-invalid") end
+    local grid = section.settings
+    local range, cooldown = tonumber(grid.range.text), tonumber(grid.cooldown.text)
+    local limit = tonumber(grid.limit.text)
+    if not limit or limit % 1 ~= 0 or limit < 1 or limit > 50 then return nil, L("traitor-limit-error"), "traitor" end
+    if not range or range % 1 ~= 0 or range < 1 or range > 128
+      or not cooldown or cooldown % 1 ~= 0 or cooldown < 0 or cooldown > 3600 then
+      return nil, L("traitor-limits"), "traitor"
+    end
+    local destination = grid.destination.selected_index == 2 and "enemy" or "traitor"
+    local reason = section.forward.state and Traitor.destination_error(game.forces[r.receiver], r.source, destination)
+    if not reason and section.reverse.state then
+      reason = Traitor.destination_error(game.forces[r.source], r.receiver, destination)
+    end
+    if reason then return nil, reason, "traitor" end
+    r.traitor = { forward = section.forward.state, reverse = section.reverse.state,
+      destination = destination, admins = grid.admins.state, others = grid.others.state,
+      range = range, cooldown = cooldown, limit = limit }
+  end
   if #r.name < 1 or #r.name > 80 then return nil, L("invalid-name") end
   r.radius = tonumber(r.radius)
   if not r.radius or r.radius % 1 ~= 0 or r.radius < 0 or r.radius > 128 then
@@ -485,13 +611,14 @@ local function read_rule(box, d)
   end
   for _, k in ipairs({ "include", "exclude", "surfaces" }) do
     local value = r[k]
-    if #value > 2048 then return nil, L("too-long", L("field-" .. k)) end
+    local page = k == "surfaces" and "surfaces" or "filters"
+    if #value > 2048 then return nil, L("too-long", L("field-" .. k)), page end
     if value ~= "" then
       for token in (value .. ","):gmatch("(.-),") do
         local name = token:match("^%s*(.-)%s*$")
-        if name == "" then return nil, L("empty-entry", L("field-" .. k)) end
+        if name == "" then return nil, L("empty-entry", L("field-" .. k)), page end
         if k ~= "surfaces" and r.entity_override and not prototypes.entity[name] then
-          return nil, L("unknown-prototype", name)
+          return nil, L("unknown-prototype", name), page
         end
       end
     end
@@ -528,6 +655,10 @@ function RuleEditor.click(event, status, open_marker_panel)
     return
   end
   local r = storage.rules[i]
+  if a == "page" and d.mode == "edit" then
+    select_page(p.gui.screen[root], el.name)
+    return
+  end
   if a == "status" then
     status(function(line)
       p.print(line)
@@ -548,6 +679,7 @@ function RuleEditor.click(event, status, open_marker_panel)
       copy[k] = v
     end
     copy.name = copy.name .. " copy"
+    copy.traitor = nil
     edit(p, copy)
     return
   end
@@ -557,11 +689,13 @@ function RuleEditor.click(event, status, open_marker_panel)
     if a == "swap" then
       fields.field_source.selected_index, fields.field_receiver.selected_index =
         fields.field_receiver.selected_index, fields.field_source.selected_index
+      update_grant(f.body, d.names, true)
       preview(f, d.names)
       return
     end
-    local new, err = read_rule(f.body, d)
+    local new, err, page = read_rule(f.body, d)
     if not new then
+      select_page(f, page or "sharing")
       f.error.caption = err
       f.error.visible = true
       return

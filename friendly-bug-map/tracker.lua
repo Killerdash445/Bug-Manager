@@ -105,7 +105,7 @@ function Tracker.reset()
   if storage.marker_stats then storage.marker_stats.hidden_by_bucket = nil end
   if not Rules.option("show") then
     for _, rec in pairs(storage.tags) do
-      if rec.marker.valid then rec.marker.destroy() end
+      Markers.destroy(rec)
     end
     storage.tags, storage.group_centres, storage.membership, storage.marker_stats = {}, {}, {}, nil
   end
@@ -113,7 +113,7 @@ function Tracker.reset()
   storage.routes = Rules.compile()
   for key, rec in pairs(storage.tags) do
     if not retain_marker(rec, previous, storage.routes) then
-      if rec.marker.valid then rec.marker.destroy() end
+      Markers.destroy(rec)
       storage.tags[key] = nil
     end
   end
@@ -127,11 +127,10 @@ function Tracker.stop()
   storage.enabled = false
   storage.group_centres, storage.membership, storage.marker_stats = {}, {}, nil
   for _, v in pairs(storage.tags) do
-    if v.marker.valid then v.marker.destroy() end
+    Markers.destroy(v)
   end
   storage.tags, storage.nodes = {}, {}
   storage.head, storage.tail = nil, nil
-  Tracker.reset()
 end
 
 local function scan_tick(budget)
@@ -288,7 +287,7 @@ local function chart(job)
   f.chart(s, { { x + 0.5, y + 0.5 }, { x + 31.5, y + 31.5 } })
 end
 
-local function apply_marker(key, m)
+local function apply_marker(pass, key, m)
   local e = m.entity
   local f = game.forces[m.force]
   local routes = routes_for(e)
@@ -301,22 +300,22 @@ local function apply_marker(key, m)
     or not f.is_chunk_charted(e.surface, { math.floor(m.pos.x / 32), math.floor(m.pos.y / 32) })
   then
     local old = storage.tags[key]
-    if old and old.marker.valid then old.marker.destroy() end
+    if old then Markers.destroy(old) end
     storage.tags[key] = nil
     return
   end
   local pref = Display.preferences(f)
   m.style.label_min = pref.label_min or 1
-  local label = Groups.label(m, pref.aliases[m.source] or m.source, m.style)
-  Markers.update(key, m, f, e, label, pref.identities and pref.identities[m.source])
+  local label, breakdown = Groups.label(m, pref.aliases[m.source] or m.source, m.style)
+  Markers.update(pass, key, m, f, e, label, pref.identities and pref.identities[m.source], breakdown)
 end
 
 function Tracker.relabel(force, source)
   local pref, style = Display.preferences(force), Display.style(force)
   for _, rec in pairs(storage.tags) do
     if rec.force == force and (not source or source == rec.source) and rec.marker.valid and rec.species then
-      local label = Groups.label(rec, pref.aliases[rec.source] or rec.source, style)
-      Markers.set_label(rec, rec.icon, label, pref.identities and pref.identities[rec.source])
+      local label, breakdown = Groups.label(rec, pref.aliases[rec.source] or rec.source, style)
+      Markers.set_label(rec, rec.icon, label, pref.identities and pref.identities[rec.source], breakdown)
     end
   end
 end
@@ -333,11 +332,12 @@ function Tracker.display_changed(force)
   local pref = Display.preferences(force)
   for key, rec in pairs(storage.tags) do
     if not rec.marker.valid then
+      Markers.destroy(rec)
       storage.tags[key] = nil
     elseif
       rec.force == force and (not rec.source or not Display.allows(pref, rec.source, rec.kind))
     then
-      rec.marker.destroy()
+      Markers.destroy(rec)
       storage.tags[key] = nil
     end
   end
@@ -388,11 +388,13 @@ function Tracker.tick()
       if id == p.last then p.cursor = nil end
       if not sample(p, n.entity, recent) then forget(id, n) end
     elseif p.phase == "sample" then
+      p.grid, p.styles, p.chunks = nil, nil, nil
       p.phase = "chart"
     elseif p.phase == "chart" and p.jobs[p.index] then
       chart(p.jobs[p.index])
       p.index = p.index + 1
     elseif p.phase == "chart" then
+      p.job_count, p.jobs = #p.jobs, nil
       p.phase = p.mark and "rank" or "done"
       p.index = 1
       if p.mark then p.group_key = next(p.groups) end
@@ -410,25 +412,27 @@ function Tracker.tick()
       Groups.rank(p, p.groups[p.group_key])
       p.group_key = next(p.groups, p.group_key)
     elseif p.phase == "rank" then
+      p.groups, p.heaps = nil, nil
       p.phase = "represent"
     elseif p.phase == "represent" and p.members[p.index] then
       Groups.represent(p, p.members[p.index])
       p.index = p.index + 1
     elseif p.phase == "represent" then
+      p.members = nil
       p.phase, p.index, p.tag_key = "prune", 1, next(storage.tags)
     elseif p.phase == "prune" and p.tag_key then
       p.pruned = p.pruned + 1
       local k = p.tag_key
       p.tag_key = next(storage.tags, k)
       if not p.wanted[k] or not p.wanted[k].entity or not storage.tags[k].marker.valid then
-        if storage.tags[k].marker.valid then storage.tags[k].marker.destroy() end
+        Markers.destroy(storage.tags[k])
         storage.tags[k] = nil
       end
     elseif p.phase == "prune" then
       p.phase = "markers"
     elseif p.phase == "markers" and p.order[p.index] then
       local key = p.order[p.index]
-      apply_marker(key, p.wanted[key])
+      apply_marker(p, key, p.wanted[key])
       p.index = p.index + 1
     else
       if p.mark then

@@ -7,7 +7,24 @@ data:extend {
 }
 
 local biter_icon = "__base__/graphics/icons/small-biter.png"
+local traitor_selection = {
+  border_color = { 1, 0.35, 0.1 },
+  mode = { "any-entity" },
+  entity_type_filters = { "unit" },
+  cursor_box_type = "entity",
+}
 data:extend {
+  {
+    type = "selection-tool",
+    name = "fbm-traitor-picker",
+    icon = biter_icon,
+    flags = { "only-in-cursor", "not-stackable", "spawnable" },
+    hidden = true,
+    stack_size = 1,
+    skip_fog_of_war = true,
+    select = traitor_selection,
+    alt_select = traitor_selection,
+  },
   {
     type = "sprite",
     name = "fbm-map-details-hidden",

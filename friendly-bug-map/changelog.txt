@@ -1,4 +1,24 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.3.15
+  Features:
+    - Everyone can open Bug Manager beside the hotbar. Sharing rules and team display settings require an admin.
+    - Admins can allow a receiving team to mark nearby units as traitors. Set a destination, range, selection limit, cooldown and access for each rule. Reverse access is a separate choice on two-way rules.
+    - Click a visible unit or drag around several from the same team, then confirm. The selected units join enemy or a separate hostile traitor team. The transfer persists even if the rule is later disabled.
+    - Minimal displays a compact count. Balanced shows the source and unit families. Detailed adds a second line with counts for the most common unit types.
+  Changes:
+    - My map has a personal visibility button, a searchable group list and last known coordinates. Admins have separate Team display, Sources and Sharing rules pages.
+    - Edit rules under Sharing, Traitors, Units and Surfaces. The preview and Apply stay in view. Invalid entries open the relevant page.
+    - Detailed markers separate the group total from the gold unit breakdown. Server settings use translated unit names when available.
+    - Nearby groups with single-line labels can place their text above and below the markers to reduce overlap without moving their map positions.
+    - Map labels use larger bold text. The optional Informatron guide explains traitor permissions and the new display presets.
+    - Existing Detailed settings move to Individual to preserve one marker per unit. Reopen older panels after upgrading.
+    - Traitor permissions start off. The separate team is created on first confirmed use. Existing team relationships are preserved.
+  Bugfixes:
+    - Upgrades remove detached Bug Manager labels and stale editor state while preserving saved rules, map preferences and player landmarks.
+    - The traitor tool checks the destination before offering it and again at confirmation. Merging a destination team revokes affected permissions.
+  Optimizations:
+    - Release temporary chart and grouping tables as each step finishes. Restore personal marker visibility in one pass when the mod configuration changes.
+---------------------------------------------------------------------------------------------------
 Version: 1.3.14
   Features:
     - Receiving teams can reserve nest marker slots on each surface. Unused slots remain available to other groups within the existing cap.

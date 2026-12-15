@@ -132,6 +132,24 @@ function Groups.sample(p, e, f, recent, pos, surface, index)
   end
   m.sum_x, m.sum_y = m.sum_x + pos.x, m.sum_y + pos.y
   m.count = m.count + 1
+  if style.preset == "Balanced" and kind == "bug" then
+    local family = last.family
+    if last.family_name ~= recent.prototype then
+      local name = recent.prototype
+      family = Rules.family(name)
+      if family == "other" then
+        if name:find("%f[%a]biter%f[%A]") then family = "biters"
+        elseif name:find("%f[%a]spitter%f[%A]") then family = "spitters" end
+      end
+      last.family, last.family_name = family, name
+    end
+    m.families = m.families or {}
+    m.families[family] = (m.families[family] or 0) + 1
+  elseif style.preset == "Detailed" then
+    local name = recent.prototype
+    m.types = m.types or {}
+    m.types[name] = (m.types[name] or 0) + 1
+  end
   m.priority = math.min(m.priority, id)
   if m.species ~= e.name then m.species = "Mixed" end
   if style.group then
@@ -220,15 +238,55 @@ function Groups.represent(p, v)
   end
 end
 
+local function breakdown(m)
+  local best = {}
+  for name, count in pairs(m.types) do
+    local i = 1
+    while best[i] and (count < m.types[best[i]] or (count == m.types[best[i]] and name > best[i])) do
+      i = i + 1
+    end
+    if i <= 3 then
+      table.insert(best, i, name)
+      best[4] = nil
+    end
+  end
+  local lines, remaining = {}, m.count
+  for _, name in ipairs(best) do
+    local prototype = prototypes.entity[name]
+    lines[#lines + 1] = L("map-type", m.types[name], prototype and prototype.localised_name or name)
+    remaining = remaining - m.types[name]
+  end
+  if remaining > 0 then lines[#lines + 1] = L("map-more", remaining) end
+  return Text.join(lines, " · ")
+end
+
 function Groups.label(m, source_name, style)
   if m.kind == "bug" and m.count < style.label_min then return "" end
+  if style.preset == "Minimal" then return L("map-tally", m.count) end
+  if style.preset == "Balanced" and m.families then
+    local parts = {}
+    for _, key in ipairs({ "biters", "spitters", "other" }) do
+      if m.families[key] then parts[#parts + 1] = L("map-" .. key, m.families[key]) end
+    end
+    return L("map-label", source_name, Text.join(parts, " · "))
+  end
+  if style.preset == "Detailed" and m.types then
+    return L("map-label", source_name, L("count-" .. m.kind, m.count)), breakdown(m)
+  end
+  if style.preset == "Individual" then
+    local prototype = prototypes.entity[m.species]
+    return L("map-label", source_name, prototype and prototype.localised_name or m.species)
+  end
   local parts = {}
   if style.count then
     parts[#parts + 1] = L("count-" .. m.kind, m.count)
   elseif m.kind ~= "bug" then
     parts[#parts + 1] = L("kind-" .. m.kind)
   end
-  if style.kind then parts[#parts + 1] = m.species == "Mixed" and L("mixed") or m.species end
+  if style.kind then
+    local prototype = prototypes.entity[m.species]
+    parts[#parts + 1] = m.species == "Mixed" and L("mixed") or (prototype and prototype.localised_name or m.species)
+  end
   local detail = Text.join(parts, " · ")
   if style.team then
     return detail ~= "" and L("map-label", source_name, detail) or source_name

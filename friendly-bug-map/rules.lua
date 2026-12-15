@@ -142,6 +142,10 @@ end
 
 local default_category = { unit = "other", ["unit-spawner"] = "nests" }
 
+function Rules.family(name)
+  return category[name] or "other"
+end
+
 function Rules.entity(filter, entity)
   local entity_type, name = entity.type, entity.name
   if not allowed[entity_type] or filter.exclude[name] then return false end
