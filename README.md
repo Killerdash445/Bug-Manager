@@ -3,12 +3,13 @@
 </h1>
 
 <p align="center">
-  <strong>Follow a whole swarm with one map marker.</strong><br>
-  See where your friendly bugs are heading, count them at a glance and share the terrain they uncover.
+  <strong>Track friendly swarms across your Factorio world.</strong><br>
+  See which bugs travel together, find a group on the map and share the terrain it explores.<br>
+  Each player chooses which details to see. Admins decide which teams share information.
 </p>
 
 <p align="center">
-  <a href="friendly-bug-map/info.json">Source version <strong>1.3.15</strong></a>
+  <a href="friendly-bug-map/info.json">Source version <strong>1.3.16</strong></a>
   &nbsp;·&nbsp; Factorio <strong>2.1</strong> (tested on <strong>2.1.25</strong>)
   &nbsp;·&nbsp; <a href="LICENSE">MIT license</a>
 </p>
@@ -17,13 +18,26 @@
   <strong><a href="https://mods.factorio.com/mod/friendly-bug-map">Install from the Mod Portal</a></strong>
   &nbsp;·&nbsp; <a href="#on-the-map">Player controls</a>
   &nbsp;·&nbsp; <a href="#set-up-team-sharing">Admin setup</a>
+  &nbsp;·&nbsp; <a href="#move-a-stuck-bug-to-a-hostile-team">Traitor permissions</a>
   &nbsp;·&nbsp; <a href="#multiplayer-and-upgrades">Server guide</a>
   &nbsp;·&nbsp; <a href="friendly-bug-map/changelog.txt">Changelog</a>
 </p>
 
+> [!TIP]
+> **New in 1.3.16 · Remote traitor selection**
+> Admins can enable **Allow remote view** for individual sharing rules. Permitted players can then click a live bug or drag around a group from the map. Existing rules keep remote access off until an admin enables it.
+
 ## On the map
 
-Every player can open **Bug Manager** beside the hotbar. Pin it from the shortcut bar’s **⋮** menu or type `/bug-map config`. Admins manage sharing rules and team display settings. Other players see the group finder and any actions their team can use.
+Open **Bug Manager** beside the hotbar. If the shortcut is hidden, pin it from the **⋮** menu. New saves start with no sharing rules, so [set up a source and receiving team](#set-up-team-sharing) first.
+
+| I want to… | Where to go | Who can use it |
+| --- | --- | --- |
+| Hide the overlay on my map | Biter button in remote view | Everyone |
+| Find a swarm | **My map → Find a group → Locate group** | Players with map access |
+| Move a stuck bug to a hostile team | **My map → Mark a traitor** | Players authorised by a rule |
+| Choose marker styles and names | **Team display** and **Sources** | Admins |
+| Set up sharing or remote access | **Sharing rules** or `/bug-map config` | Admins |
 
 A group labelled **Fox Swarm: 237 bugs** shows where those bugs were last seen together. The marker follows them as tracking updates. Tracking leaves the swarm’s orders alone. Nearby groups can show single-line labels on opposite sides of their map positions. At distant zoom levels, dense labels can still overlap.
 
@@ -56,13 +70,14 @@ A group labelled **Fox Swarm: 237 bugs** shows where those bugs were last seen t
   <em>The preview above Apply shows the teams, sharing direction, outputs and radius.</em>
 </p>
 
-### Move a stuck bug to a hostile team
+## Move a stuck bug to a hostile team
 
-**For players** — Stand near the bugs and clear your cursor. Open **Bug Manager** and choose **Mark a traitor**. Admins can find it on **My map**. Click one bug or drag around several from the same team. Check the selection and destination, then confirm. Clear the cursor (default **Q**) to stop selecting, or choose **Cancel** in the confirmation.
+> [!WARNING]
+> **Confirmed transfers are permanent.** The bugs can fight back and may survive. Disabling the rule or uninstalling the mod leaves them on their new team.
 
-**Remote view (in development)** — With **Allow remote view** enabled, centre the camera on the bugs, zoom in until you can see them live and use **Mark a traitor** there. Keep the group within range of the centre of the view until you confirm. A last-known marker alone is insufficient. Changing views or surfaces cancels the selection.
-
-The transfer is permanent. Your defences can attack the selected bugs and the bugs can attack your team. Factorio decides what happens in combat. Disabling the rule or removing the mod leaves transferred units on their new team.
+1. **Choose your view.** Stand near the bugs or, if remote access is enabled, centre the camera on them and zoom in. You need live visibility of every bug. A last-known marker alone is insufficient.
+2. **Select the bugs.** Clear your cursor, open **Bug Manager → My map → Mark a traitor** and click one bug or drag around several from the same team.
+3. **Check the count and destination.** Confirm the transfer or choose **Cancel**. Press **Q** by default to put the picker away. Changing views or surfaces cancels the selection.
 
 **For admins** — Access starts off. In **Sharing rules → Edit → Traitors**, tick the line naming the team that may act and the team whose units it may move. For an allied **enemy → player** rule, choose **player can mark enemy units as traitors** and the separate **traitor** destination. One-way sharing is enough. Two-way rules have an independent reverse permission.
 
@@ -71,12 +86,12 @@ The transfer is permanent. Your defences can attack the selected bugs and the bu
 | Destination | Bug Manager creates **traitor** on the first confirmed transfer. A team already using that name is protected. The built-in **enemy** destination must be hostile to the acting team and different from the source. |
 | Range, units, wait | Defaults to 16 tiles, 10 units and 5 seconds per player. Choose 1–128 tiles, 1–50 units and 0–3,600 seconds. |
 | Admins only | Restricts the action to admins on the permitted team. |
-| Allow remote view (in development) | Off by default. Applies to the permitted directions of this rule. Remote range starts at the centre of the view. Nearby and remote selections share a cooldown. |
+| Allow remote view | Off by default. Applies to the permitted directions of this rule. Remote range starts at the centre of the view. Nearby and remote selections share a cooldown. |
 | Other units too | Allows eligible modded units alongside vanilla biters and spitters. Review the rule’s filters for soldiers, fish or other creatures first. |
 
 All selected units must be in live view and pass the same permission, surface and unit filters. The first matching grant in rule order sets the limits. If the selection becomes invalid before confirmation, the whole transfer is cancelled. Transfers are logged on the server. A ceasefire before confirmation blocks the transfer. If a source, receiver or destination merges, an admin must review and re-enable affected grants.
 
-### Make a busy map readable
+## Make a busy map readable
 
 - **Name or filter a source.** Open **Sources** in the admin panel. Choose a source, enter a **Map name** and click **Apply name**. Apply a blank name to restore the team name. These choices affect everyone on the receiving team.
 - **Choose a preset under Team display.** **Minimal** shows an icon and ×12. **Balanced** shows the swarm name and family totals, such as 8 biters and 4 spitters. **Detailed** adds a second line listing up to three unit types by count, with a remainder for the rest. **Individual** gives each unit its own marker. Saves using the former Detailed preset keep that view under Individual.
@@ -110,7 +125,7 @@ To pause tracking for everyone and remove Bug Manager’s markers, use `/bug-map
 <details>
 <summary><strong>Testing and performance</strong></summary>
 
-**1.3.15** passed direct upgrades and restarts from 22 earlier releases on Factorio 2.1.25. An 80-mod dedicated server also upgraded from 1.3.14 and restarted. One graphical client tested the interface and all eight Informatron pages in that modpack before the final fix for 1.0.0 saves. Separate base-game tests covered permission changes and single and group transfers. Simultaneous players, transfers of third-party units and sustained production load remain untested.
+**1.3.16** passed save upgrades and restarts from 23 earlier releases on Factorio 2.1.25. An isolated 80-mod dedicated server also upgraded from 1.3.15 and restarted. Base-game tests with one connected client covered remote selection, access changes, live visibility, range and cooldowns. Simultaneous clients and remote transfers of modded units remain untested.
 
 **1.3.14 performance comparison**
 

@@ -1,4 +1,14 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.3.16
+Date: 2026-12-15
+  Features:
+    - Admins can tick Allow remote view under Sharing rules > Edit > Traitors. It starts off for new and existing rules.
+    - Permitted players can click a live bug or drag around a group in remote view. Range is measured from the centre of the view.
+  Changes:
+    - Nearby and remote selections share the same limits and cooldown. Changing views or surfaces cancels the selection.
+    - Confirmation checks live visibility and permissions again for every selected bug. A map marker alone is insufficient.
+    - The rule list shows whether remote selection is allowed. Swapping teams clears the permission. Updated the Informatron guide.
+---------------------------------------------------------------------------------------------------
 Version: 1.3.15
   Features:
     - Everyone can open Bug Manager beside the hotbar. Sharing rules and team display settings require an admin.
