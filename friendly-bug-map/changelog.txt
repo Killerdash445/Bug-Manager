@@ -1,4 +1,12 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.3.17
+Date: 2026-12-15
+  Bugfixes:
+    - Restoring Team display or Sources after reconnecting no longer hides Mark a traitor. The action appears at the top of the panel on every tab when permitted.
+    - Rejoining, changing views or running /bug-map reset-ui brings the top of the panel back into view.
+  Changes:
+    - Players with a valid team grant can see why selection is blocked by the current view, surface, destination or permissions. Existing sharing rules and remote access settings are preserved.
+---------------------------------------------------------------------------------------------------
 Version: 1.3.16
 Date: 2026-12-15
   Features:

@@ -53,37 +53,47 @@ function Traitor.destination_error(actor, source, name)
   end
 end
 
-local function can_select(p)
-  if not p.connected or p.force.get_surface_hidden(p.surface) then return false end
-  if p.controller_type == defines.controllers.character then return p.character and p.character.valid end
-  if p.controller_type ~= defines.controllers.remote
-    or p.physical_controller_type ~= defines.controllers.character then return false end
+local function selection_error(p)
+  if not storage.enabled then return L("updates-paused") end
+  if not p.connected or p.force.get_surface_hidden(p.surface) then return L("traitor-surface") end
+  if p.controller_type == defines.controllers.character and p.character and p.character.valid then return end
+  if p.controller_type ~= defines.controllers.remote or p.physical_controller_type ~= defines.controllers.character then
+    return L("traitor-character")
+  end
   local permissions = p.permission_group or game.permissions.get_group(0)
-  return permissions.allows_action(defines.input_action.remote_view_surface)
+  if not permissions.allows_action(defines.input_action.remote_view_surface) then return L("traitor-permission") end
 end
 
 function Traitor.available(p, label)
-  if not storage.enabled or not can_select(p) then return false end
-  local lines = {}
+  local lines, blocked = {}, nil
+  local unavailable = selection_error(p)
   local remote_view = p.controller_type == defines.controllers.remote
   for source, routes in pairs(storage.routes) do
     for _, route in ipairs(routes) do
-      if route.target == p.force.name and permitted(p, route.rule, source)
-        and (not remote_view or route.rule.traitor.remote == true)
-        and Rules.surface(route.filter, p.surface)
-        and not Traitor.destination_error(p.force, source, route.rule.traitor.destination) then
-        if not label then return true end
+      if route.target == p.force.name and permitted(p, route.rule, source) then
         local g = route.rule.traitor
-        lines[#lines + 1] = L("traitor-scope", source, g.destination, g.range, g.limit, g.cooldown)
+        local reason = unavailable
+          or (not Rules.surface(route.filter, p.surface) and L("traitor-surface"))
+          or (remote_view and g.remote ~= true and L("traitor-nearby-only"))
+          or Traitor.destination_error(p.force, source, g.destination)
+        if reason then
+          blocked = blocked or L("traitor-unavailable", source, reason)
+        elseif not label then
+          return true
+        else
+          lines[#lines + 1] = L("traitor-scope", source, g.destination, g.range, g.limit, g.cooldown)
+        end
       end
     end
   end
-  if label then label.caption = Text.join(lines, "\n") end
-  return #lines > 0
+  if #lines == 0 then return false, blocked end
+  label.caption = Text.join(lines, "\n")
+  return true
 end
 
 function Traitor.start(p)
-  if not Traitor.available(p) then p.print(L("traitor-denied")) return end
+  local available, reason = Traitor.available(p)
+  if not available then p.print(reason or L("traitor-denied")) return end
   local stack = p.cursor_stack
   if not stack or stack.valid_for_read or p.cursor_ghost then p.print(L("traitor-empty")) return end
   if not stack.set_stack { name = tool, count = 1 } then p.print(L("traitor-empty")) return end
@@ -137,7 +147,9 @@ end
 local function check_selection(p, req, units)
   if not storage.enabled or req.revision ~= storage.revision
     or req.force ~= p.force.index or req.surface ~= p.surface.index
-    or req.controller ~= p.controller_type or not can_select(p) then return nil, L("traitor-denied") end
+    or req.controller ~= p.controller_type then return nil, L("traitor-denied") end
+  local unavailable = selection_error(p)
+  if unavailable then return nil, unavailable end
   local origin = p.position
   for _, entity in ipairs(units) do
     local grant, reason = validate(p, req, entity, origin)

@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="friendly-bug-map/info.json">Source version <strong>1.3.16</strong></a>
+  <a href="friendly-bug-map/info.json">Source version <strong>1.3.17</strong></a>
   &nbsp;·&nbsp; Factorio <strong>2.1</strong> (tested on <strong>2.1.25</strong>)
   &nbsp;·&nbsp; <a href="LICENSE">MIT license</a>
 </p>
@@ -24,8 +24,8 @@
 </p>
 
 > [!TIP]
-> **New in 1.3.16 · Remote traitor selection**
-> Admins can enable **Allow remote view** for individual sharing rules. Permitted players can then click a live bug or drag around a group from the map. Existing rules keep remote access off until an admin enables it.
+> **Reconnecting in 1.3.17**
+> **Mark a traitor** stays at the top of the panel even when Bug Manager reopens on **Team display** or **Sources**. Open **My map** for the range, selection limit and cooldown. Existing remote permissions carry over.
 
 ## On the map
 
@@ -35,7 +35,7 @@ Open **Bug Manager** beside the hotbar. If the shortcut is hidden, pin it from t
 | --- | --- | --- |
 | Hide the overlay on my map | Biter button in remote view | Everyone |
 | Find a swarm | **My map → Find a group → Locate group** | Players with map access |
-| Move a stuck bug to a hostile team | **My map → Mark a traitor** | Players authorised by a rule |
+| Move a stuck bug to a hostile team | **Mark a traitor** at the top of the panel | Players authorised by a rule |
 | Choose marker styles and names | **Team display** and **Sources** | Admins |
 | Set up sharing or remote access | **Sharing rules** or `/bug-map config` | Admins |
 
@@ -76,7 +76,7 @@ A group labelled **Fox Swarm: 237 bugs** shows where those bugs were last seen t
 > **Confirmed transfers are permanent.** The bugs can fight back and may survive. Disabling the rule or uninstalling the mod leaves them on their new team.
 
 1. **Choose your view.** Stand near the bugs or, if remote access is enabled, centre the camera on them and zoom in. You need live visibility of every bug. A last-known marker alone is insufficient.
-2. **Select the bugs.** Clear your cursor, open **Bug Manager → My map → Mark a traitor** and click one bug or drag around several from the same team.
+2. **Select the bugs.** Clear your cursor, open **Bug Manager → Mark a traitor** and click one bug or drag around several from the same team.
 3. **Check the count and destination.** Confirm the transfer or choose **Cancel**. Press **Q** by default to put the picker away. Changing views or surfaces cancels the selection.
 
 **For admins** — Access starts off. In **Sharing rules → Edit → Traitors**, tick the line naming the team that may act and the team whose units it may move. For an allied **enemy → player** rule, choose **player can mark enemy units as traitors** and the separate **traitor** destination. One-way sharing is enough. Two-way rules have an independent reverse permission.
@@ -107,6 +107,8 @@ Install **Bug Manager** from Factorio’s mod browser and use matching game and 
 <details>
 <summary><strong>Missing a swarm or seeing an old position?</strong></summary>
 
+- **Missing traitor button after reconnecting.** Use `/bug-map reset-ui` to bring the top of the panel into view. If an active grant is blocked, check the message above the tabs. If no grant appears, check the receiving team, rule direction and **Admins only** setting. **Allow remote view** requires a team grant.
+
 - **Ordinary blips but no labels.** Check the biter button in remote view, then read your status in `/bug-map reset-ui`. An admin can check the server’s **Show bug markers** switch, the receiving team’s source filter and whether an active rule shares markers on this surface. A rule referencing a missing team waits until that team exists or the rule is edited.
 - **An empty group finder.** Check the viewed surface and clear the search. Individual-marker mode has no grouped entries to locate. The panel reports when the marker limit hides groups.
 - **A position that looks old.** Check **Last update** in the panel. An admin can inspect `/bug-map status` and use `/bug-map refresh` to queue a pass. If tracking is stopped, resume it with `/bug-map on`.
@@ -125,7 +127,7 @@ To pause tracking for everyone and remove Bug Manager’s markers, use `/bug-map
 <details>
 <summary><strong>Testing and performance</strong></summary>
 
-**1.3.16** passed save upgrades and restarts from 23 earlier releases on Factorio 2.1.25. An isolated 80-mod dedicated server also upgraded from 1.3.15 and restarted. Base-game tests with one connected client covered remote selection, access changes, live visibility, range and cooldowns. Simultaneous clients and remote transfers of modded units remain untested.
+**1.3.17** passed save upgrades and restarts from 24 earlier releases on Factorio 2.1.25. An isolated 80-mod dedicated server also upgraded from 1.3.16 and restarted. A graphical client rejoined with Sources selected, then reconnected as a non-admin after a server restart and transferred a biter in remote view. The permission stayed enabled throughout. Simultaneous clients and remote transfers of modded units remain untested.
 
 **1.3.14 performance comparison**
 

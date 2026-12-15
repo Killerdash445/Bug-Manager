@@ -245,7 +245,7 @@ local function select_page(admin, page, force)
 end
 
 local function refresh(p, frame, teams)
-  if not frame.body or not frame.body.tools then frame.destroy() return end
+  if not frame.body or not frame.body.traitor_notice then frame.destroy() return end
   local b = frame.body
   local team = (teams or panel_views({ p }))[p.force.index]
   local pref = Display.preferences(p.force)
@@ -256,12 +256,19 @@ local function refresh(p, frame, teams)
   local page = p.admin and storage.expanded_team_settings[p.index] or nil
   select_page(admin, page, p.force)
   overview.visible = not page
-  b.tools.visible = not page and Traitor.available(p, b.tools.traitor_scope)
-  b.tools.traitor.visible = b.tools.visible
-  if b.tools.visible then
+  local tools = b.tools
+  local allowed, reason = Traitor.available(p, tools.traitor_scope)
+  b.traitor_notice.visible = reason ~= nil
+  b.traitor_notice.caption = reason or ""
+  tools.visible, tools.traitor.visible = allowed, allowed
+  if allowed then
     local hint = L(p.controller_type == defines.controllers.remote and "traitor-remote-hint" or "traitor-hint")
-    b.tools.instructions.caption = hint
-    b.tools.traitor.tooltip = hint
+    tools.instructions.visible, tools.traitor_scope.visible = not page, not page
+    tools.instructions.caption = hint
+    tools.traitor.tooltip = Text.join({ tools.traitor_scope.caption, hint }, "\n")
+  else
+    tools.traitor_scope.caption = ""
+    tools.traitor.tooltip = ""
   end
   local hidden_details = storage.hidden_details[p.index]
   overview.personal.caption = L(hidden_details and "personal-show" or "personal-hide")
@@ -367,6 +374,7 @@ local function fit(p, frame)
     finder.search_label,
     finder.selection,
     options.scope,
+    b.traitor_notice,
     b.tools.traitor_scope,
     b.tools.instructions,
   }) do
@@ -405,6 +413,12 @@ local function open(p)
     direction = "vertical",
     horizontal_scroll_policy = "never",
   }
+  local tools = section(b, "tools")
+  stretch(add(tools, "traitor", { type = "button", caption = L("traitor-pick") }))
+  tools.add { type = "label", name = "traitor_scope", style = "semibold_label" }.style.single_line = false
+  tools.add { type = "label", name = "instructions" }.style.single_line = false
+  b.add { type = "label", name = "traitor_notice" }.style.single_line = false
+
   local admin = stretch(b.add { type = "flow", name = "admin", direction = "vertical" })
   local bar = stretch(admin.add { type = "flow", name = "bar" })
   bar.style.horizontal_spacing = 2
@@ -449,14 +463,6 @@ local function open(p)
   local selection = finder.add { type = "label", name = "selection", style = "semibold_caption_label" }
   selection.style.single_line = false
   selection.style.top_margin = 4
-
-  local tools = section(b, "tools")
-  tools.add { type = "label", caption = L("traitor-tools"), style = "heading_2_label" }
-  tools.add { type = "label", name = "traitor_scope", style = "semibold_label" }.style.single_line = false
-  tools.add { type = "label", name = "instructions", caption = L("traitor-hint") }.style.single_line = false
-  stretch(add(tools, "traitor", {
-    type = "button", caption = L("traitor-pick"), tooltip = L("traitor-hint"),
-  })).style.top_margin = 6
 
   local options = section(admin, "options")
   options.add { type = "label", name = "scope", style = "heading_2_label", tooltip = scope }.style.single_line = false
@@ -555,14 +561,15 @@ local function display_changed(force, labels_only, source)
   end
 end
 
-function Panel.sync(p)
+function Panel.sync(p, scroll_to_top)
   p.set_shortcut_available("fbm-bug-tracker", true)
   sync_map_button(p)
   local frame = p.gui.screen[window]
-  if frame and (not frame.body or not frame.body.tools) then frame.destroy() return end
+  if frame and (not frame.body or not frame.body.traitor_notice) then frame.destroy() return end
   if frame then
     fit(p, frame)
     refresh(p, frame)
+    if scroll_to_top then frame.body.scroll_to_top() end
   end
 end
 
@@ -588,7 +595,7 @@ function Panel.init(replace_old_panels)
 end
 
 function Panel.reset(p)
-  Panel.sync(p)
+  Panel.sync(p, true)
   local frame = p.gui.screen[window]
   if frame then
     frame.force_auto_center()

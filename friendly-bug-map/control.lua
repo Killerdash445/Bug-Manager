@@ -283,7 +283,7 @@ script.on_event({
     if e.force and e.force.valid then Markers.refresh_audience(e.force) end
     Markers.refresh_audience(p.force)
   end
-  Panel.sync(p)
+  Panel.sync(p, e.name == ev.on_player_joined_game or e.name == ev.on_player_controller_changed)
   RuleEditor.fit(p)
 end)
 script.on_event(ev.on_gui_closed, function(e)
