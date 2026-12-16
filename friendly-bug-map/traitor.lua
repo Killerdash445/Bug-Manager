@@ -64,16 +64,31 @@ local function selection_error(p)
   if not permissions.allows_action(defines.input_action.remote_view_surface) then return L("traitor-permission") end
 end
 
+-- Earlier grants own their matching units even when remote use is blocked.
+local function claim_units(route, claimed)
+  local found = false
+  for _, name in ipairs(route.filter.units or {}) do
+    if not claimed[name] and (route.rule.traitor.others or Rules.family(name) ~= "other") then
+      claimed[name] = true
+      found = true
+    end
+  end
+  return found
+end
+
 function Traitor.available(p, label)
   local lines, blocked = {}, nil
   local unavailable = selection_error(p)
   local remote_view = p.controller_type == defines.controllers.remote
   for source, routes in pairs(storage.routes) do
+    local claimed
     for _, route in ipairs(routes) do
       if route.target == p.force.name and permitted(p, route.rule, source) then
         local g = route.rule.traitor
+        claimed = claimed or {}
         local reason = unavailable
           or (not Rules.surface(route.filter, p.surface) and L("traitor-surface"))
+          or (not claim_units(route, claimed) and L("traitor-filtered"))
           or (remote_view and g.remote ~= true and L("traitor-nearby-only"))
           or Traitor.destination_error(p.force, source, g.destination)
         if reason then
@@ -235,6 +250,7 @@ end
 function Traitor.click(event)
   local el = event.element
   if not el.valid or (el.name ~= "confirm" and el.name ~= "cancel") then return end
+  if el.get_mod() ~= script.mod_name then return end
   local p = game.get_player(event.player_index)
   local dialog = p.gui.screen.fbm_confirm_traitor
   if not dialog or el.parent ~= dialog.actions then return end

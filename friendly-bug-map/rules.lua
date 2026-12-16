@@ -84,8 +84,12 @@ end
 
 function Rules.compile()
   local routes = {}
+  local chart, markers = false, false
+  local units
   for _, r in ipairs(storage.rules) do
     if status(r) == "active" then
+      chart = chart or r.discover or r.refresh
+      markers = markers or r.marker
       local f = { include = {}, exclude = {}, surfaces = {}, mode = "All" }
       for _, k in ipairs(Rules.categories) do
         f[k] = Rules.option(k)
@@ -99,6 +103,13 @@ function Rules.compile()
         f.platform, f.sandbox = r.platform, r.sandbox
         f.mode, f.surfaces = r.mode, names(r.surfaces)
       end
+      if r.traitor then
+        units = units or prototypes.get_entity_filtered { { filter = "type", type = "unit" } }
+        f.units = {}
+        for name, prototype in pairs(units) do
+          if Rules.entity(f, prototype) then f.units[#f.units + 1] = name end
+        end
+      end
       local function link(a, b)
         routes[a] = routes[a] or {}
         table.insert(routes[a], { target = b, filter = f, rule = r, marker = r.marker })
@@ -107,7 +118,7 @@ function Rules.compile()
       if r.two and r.source ~= r.receiver then link(r.receiver, r.source) end
     end
   end
-  return routes
+  return routes, chart, markers and Rules.option("show")
 end
 
 function Rules.surface(f, s)

@@ -71,7 +71,8 @@ local function nearest(p, part, e, pos, old)
   return key
 end
 
-function Groups.sample(p, e, f, recent, pos, surface, index)
+function Groups.sample(p, e, f, recent, pos, surface, output)
+  local index = output.index
   local style = p.styles[index]
   if not style then
     style = Display.style(f)
@@ -89,14 +90,13 @@ function Groups.sample(p, e, f, recent, pos, surface, index)
     last.charted = f.is_chunk_charted(surface, { x, y })
   end
   if not last.charted then return end
-  if last.routes ~= recent.routes or last.prototype ~= recent.prototype or last.partition_surface ~= recent.surface then
+  if not output.part then
     local entity_type = e.type
-    last.kind = entity_type == "unit" and "bug" or entity_type == "unit-spawner" and "nest" or "turret"
-    last.bucket = index .. "/" .. recent.surface
-    last.part = last.bucket .. "/" .. e.force.index .. "/" .. last.kind
-    last.routes, last.prototype, last.partition_surface = recent.routes, recent.prototype, recent.surface
+    output.kind = entity_type == "unit" and "bug" or entity_type == "unit-spawner" and "nest" or "turret"
+    output.bucket = index .. "/" .. recent.surface
+    output.part = output.bucket .. "/" .. e.force.index .. "/" .. output.kind
   end
-  local bucket, kind, part = last.bucket, last.kind, last.part
+  local bucket, kind, part = output.bucket, output.kind, output.part
   local id = e.unit_number
   local member = part .. "/" .. id
   local key = member
@@ -116,10 +116,10 @@ function Groups.sample(p, e, f, recent, pos, surface, index)
       count = 0,
       priority = id,
       force = f.index,
-      surface = e.surface.index,
+      surface = recent.surface,
       source = e.force.name,
       kind = kind,
-      species = e.name,
+      species = recent.prototype,
       group = style.group,
       style = style,
     }
@@ -133,15 +133,15 @@ function Groups.sample(p, e, f, recent, pos, surface, index)
   m.sum_x, m.sum_y = m.sum_x + pos.x, m.sum_y + pos.y
   m.count = m.count + 1
   if style.preset == "Balanced" and kind == "bug" then
-    local family = last.family
-    if last.family_name ~= recent.prototype then
+    local family = output.family
+    if not family then
       local name = recent.prototype
       family = Rules.family(name)
       if family == "other" then
         if name:find("%f[%a]biter%f[%A]") then family = "biters"
         elseif name:find("%f[%a]spitter%f[%A]") then family = "spitters" end
       end
-      last.family, last.family_name = family, name
+      output.family = family
     end
     m.families = m.families or {}
     m.families[family] = (m.families[family] or 0) + 1
@@ -151,7 +151,7 @@ function Groups.sample(p, e, f, recent, pos, surface, index)
     m.types[name] = (m.types[name] or 0) + 1
   end
   m.priority = math.min(m.priority, id)
-  if m.species ~= e.name then m.species = "Mixed" end
+  if m.species ~= recent.prototype then m.species = "Mixed" end
   if style.group then
     p.members[#p.members + 1] = { group = m, entity = e, pos = pos, id = id }
   else

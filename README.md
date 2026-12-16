@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="friendly-bug-map/info.json">Source version <strong>1.3.17</strong></a>
+  <a href="friendly-bug-map/info.json">Source version <strong>1.3.18</strong></a>
   &nbsp;·&nbsp; Factorio <strong>2.1</strong> (tested on <strong>2.1.25</strong>)
   &nbsp;·&nbsp; <a href="LICENSE">MIT license</a>
 </p>
@@ -24,8 +24,8 @@
 </p>
 
 > [!TIP]
-> **Reconnecting in 1.3.17**
-> **Mark a traitor** stays at the top of the panel even when Bug Manager reopens on **Team display** or **Sources**. Open **My map** for the range, selection limit and cooldown. Existing remote permissions carry over.
+> **What changed in 1.3.18**
+> Tracking rests when no map outputs are active. Mixed swarms share filter calculations, and renamed surfaces drop their old labels immediately. **Mark a traitor** now accounts for unit filters and overlapping permissions before offering the action.
 
 ## On the map
 
@@ -89,7 +89,9 @@ A group labelled **Fox Swarm: 237 bugs** shows where those bugs were last seen t
 | Allow remote view | Off by default. Applies to the permitted directions of this rule. Remote range starts at the centre of the view. Nearby and remote selections share a cooldown. |
 | Other units too | Allows eligible modded units alongside vanilla biters and spitters. Review the rule’s filters for soldiers, fish or other creatures first. |
 
-All selected units must be in live view and pass the same permission, surface and unit filters. The first matching grant in rule order sets the limits. If the selection becomes invalid before confirmation, the whole transfer is cancelled. Transfers are logged on the server. A ceasefire before confirmation blocks the transfer. If a source, receiver or destination merges, an admin must review and re-enable affected grants.
+All selected units must be in live view and pass the same permission, surface and unit filters. The first matching grant for each unit sets its limits. For example, if the first grant allows nearby biters and the second allows remote biters and spitters, only spitters are available remotely. Clearing the last permitted direction in a draft also clears **Allow remote view**.
+
+If tracking changes while you are selecting, reopen Bug Manager and select again. An invalid unit or a ceasefire with the destination cancels the entire transfer. The server logs confirmed transfers. If a source, receiver or destination merges, an admin must review and re-enable affected grants.
 
 ## Make a busy map readable
 
@@ -127,7 +129,7 @@ To pause tracking for everyone and remove Bug Manager’s markers, use `/bug-map
 <details>
 <summary><strong>Testing and performance</strong></summary>
 
-**1.3.17** passed save upgrades and restarts from 24 earlier releases on Factorio 2.1.25. An isolated 80-mod dedicated server also upgraded from 1.3.16 and restarted. A graphical client rejoined with Sources selected, then reconnected as a non-admin after a server restart and transferred a biter in remote view. The permission stayed enabled throughout. Simultaneous clients and remote transfers of modded units remain untested.
+**1.3.18** passed direct upgrades and restarts from 25 earlier versions on Factorio 2.1.25. An isolated 80-mod server upgraded from 1.3.17. In a separate session with that profile, one client rejoined on **Sources**, then reconnected as a non-admin after a restart and transferred a biter remotely. Simultaneous players and long-running server load remain unverified.
 
 **1.3.14 performance comparison**
 

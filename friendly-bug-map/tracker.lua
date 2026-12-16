@@ -25,7 +25,7 @@ local function matches_any(routes, entity)
 end
 
 function Tracker.observe(e)
-  if not storage.enabled then return end
+  if not storage.enabled or not storage.tracking then return end
   local routes = routes_for(e)
   if not routes then return end
   local id = e.unit_number
@@ -82,10 +82,13 @@ local function permits_marker(routes, target, surface, filter)
   return false
 end
 
-local function retain_marker(rec, previous, current)
+local function retain_marker(rec, previous, current, changed_surface)
   local tag = rec.marker
   if not tag.valid or not rec.force.valid or not rec.source then return false end
   local target, surface = rec.force.name, tag.surface
+  if surface.index == changed_surface then return false end
+  local pref = storage.displays and storage.displays[rec.force.index]
+  if pref and not Display.allows(pref, rec.source, rec.kind) then return false end
   local routes = current[rec.source] or {}
   if not permits_marker(routes, target, surface) then return false end
   for _, route in ipairs(previous[rec.source] or {}) do
@@ -101,18 +104,22 @@ local function retain_marker(rec, previous, current)
   return true
 end
 
-function Tracker.reset()
-  if storage.marker_stats then storage.marker_stats.hidden_by_bucket = nil end
-  if not Rules.option("show") then
+function Tracker.reset(changed_surface)
+  local previous = storage.routes or {}
+  storage.routes, storage.chart_active, storage.markers_active = Rules.compile()
+  storage.tracking = storage.chart_active or storage.markers_active
+  storage.marker_stats = nil
+  if not storage.enabled or not storage.tracking then
+    storage.nodes, storage.head, storage.tail, storage.last_update = {}, nil, nil, nil
+  end
+  if not storage.markers_active then
     for _, rec in pairs(storage.tags) do
       Markers.destroy(rec)
     end
-    storage.tags, storage.group_centres, storage.membership, storage.marker_stats = {}, {}, {}, nil
+    storage.tags, storage.group_centres, storage.membership = {}, {}, {}
   end
-  local previous = storage.routes or {}
-  storage.routes = Rules.compile()
   for key, rec in pairs(storage.tags) do
-    if not retain_marker(rec, previous, storage.routes) then
+    if not retain_marker(rec, previous, storage.routes, changed_surface) then
       Markers.destroy(rec)
       storage.tags[key] = nil
     end
@@ -224,9 +231,12 @@ end
 
 local function outputs_for(routes, e, recent)
   local surface, prototype = e.surface.index, e.name
-  if recent.routes == routes and recent.surface == surface and recent.prototype == prototype then
-    return recent.output
+  -- Reuse filters for mixed swarms within this tick and source/surface only.
+  if recent.routes ~= routes or recent.surface ~= surface then
+    recent.routes, recent.surface, recent.outputs = routes, surface, {}
   end
+  recent.prototype = prototype
+  if recent.outputs[prototype] then return recent.outputs[prototype] end
   local output = {}
   for _, route in ipairs(routes) do
     if matches(route, e) then
@@ -238,7 +248,7 @@ local function outputs_for(routes, e, recent)
       output[route.target] = o
     end
   end
-  recent.routes, recent.surface, recent.prototype, recent.output = routes, surface, prototype, output
+  recent.outputs[prototype] = output
   return output
 end
 
@@ -258,7 +268,7 @@ local function sample(p, e, recent)
         local kind = e.type == "unit-spawner" and "nest" or "other"
         o.show = Display.allows(Display.preferences(o.force), e.force.name, kind)
       end
-      if o.show then Groups.sample(p, e, o.force, recent, pos, surface, o.index) end
+      if o.show then Groups.sample(p, e, o.force, recent, pos, surface, o) end
     end
     if p.chart then
       local fi, si = o.index, recent.surface
@@ -335,7 +345,9 @@ function Tracker.display_changed(force)
       Markers.destroy(rec)
       storage.tags[key] = nil
     elseif
-      rec.force == force and (not rec.source or not Display.allows(pref, rec.source, rec.kind))
+      rec.force == force
+      and (not rec.source or not Display.allows(pref, rec.source, rec.kind)
+        or (rec.kind == "bug" and (rec.count or 1) < (pref.icon_min or 1)))
     then
       Markers.destroy(rec)
       storage.tags[key] = nil
@@ -343,20 +355,23 @@ function Tracker.display_changed(force)
   end
   local pass = storage.pass
   if pass and pass.mark then
-    pass.mark = false
-    if pass.phase ~= "sample" and pass.phase ~= "chart" then pass.phase = "done" end
+    if pass.chart and (pass.phase == "sample" or pass.phase == "chart") then
+      pass.mark = false
+    else
+      storage.pass = nil
+    end
   end
   storage.next_marker = 0
 end
 
 function Tracker.tick()
-  if not storage.enabled then return end
+  if not storage.enabled or not storage.tracking then return end
   local budget = storage.profile[4]
   scan_tick(budget)
   local p = storage.pass
   if not p then
-    local mark, vision =
-      Rules.option("show") and game.tick >= storage.next_marker, game.tick >= storage.next_chart
+    local mark = storage.markers_active and game.tick >= storage.next_marker
+    local vision = storage.chart_active and game.tick >= storage.next_chart
     if not mark and not vision then return end
     p = {
       mark = mark,

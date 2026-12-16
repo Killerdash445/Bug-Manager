@@ -1,4 +1,15 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.3.18
+Date: 2026-12-16
+  Bugfixes:
+    - Renaming or clearing a surface retires its old icons and detail lines before rebuilding the map under the current filters.
+    - Mark a traitor now checks eligible unit types and rule order before offering access. A later grant cannot advertise remote access for bugs covered by an earlier nearby-only grant.
+    - Changing the tracking configuration cancels outdated selections and confirmation windows immediately. Unticking the last permitted direction clears Allow remote view in the draft.
+    - Removing the last active rule clears stale counts. Update status now accounts for disabled outputs. The Individual preset summary matches its labels.
+  Optimizations:
+    - Skip tracking when no map outputs are active and skip unused chart or marker passes. Ignore unrelated build, clone and teleport events.
+    - Reuse filters and group information for mixed swarms within each tick. Skip group list sorting on hidden tabs.
+---------------------------------------------------------------------------------------------------
 Version: 1.3.17
 Date: 2026-12-15
   Bugfixes:

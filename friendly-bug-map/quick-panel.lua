@@ -143,7 +143,10 @@ local function panel_views(players)
     if p.gui.screen[window] then
       local id = p.force.index
       teams[id] = teams[id] or { total = 0, groups = 0, surfaces = {}, sources = {} }
-      teams[id].surfaces[p.surface.index] = { rows = {} }
+      if not p.admin or not storage.expanded_team_settings[p.index] then
+        local surfaces, index = teams[id].surfaces, p.surface.index
+        surfaces[index] = surfaces[index] or { rows = {} }
+      end
     end
   end
   if not next(teams) then return teams end
@@ -277,6 +280,11 @@ local function refresh(p, frame, teams)
     admin.bar.config.caption = #storage.rules == 0 and L("first-rule") or L("sharing-rules")
   end
   frame.tags = { force = p.force.index, surface = p.surface.index }
+  if page then
+    finder.visible = false
+    refresh_options(options, p.force, pref, team.sources, Display.style(p.force))
+    return
+  end
   overview.head.team.caption = L("receiving-team", p.force.name)
   overview.head.team.tooltip = p.force.name
   local state = "icons-on"
@@ -290,10 +298,13 @@ local function refresh(p, frame, teams)
   local pass = storage.pass
   if not storage.enabled then
     overview.update.caption = L("updates-paused")
+  elseif not storage.tracking then
+    overview.update.caption = L("idle-outputs")
   elseif
     pass
     and (
-      game.tick > storage.next_chart or (Rules.option("show") and game.tick > storage.next_marker)
+      (storage.chart_active and game.tick > storage.next_chart)
+      or (storage.markers_active and game.tick > storage.next_marker)
     )
   then
     overview.update.caption = L("update-delayed", L("phase-" .. pass.phase))
@@ -302,7 +313,7 @@ local function refresh(p, frame, teams)
   else
     overview.update.caption = ""
   end
-  if storage.enabled then
+  if storage.enabled and storage.tracking then
     local age = storage.last_update
         and L("update-age", math.floor((game.tick - storage.last_update) / 60))
       or L("waiting")
@@ -322,9 +333,8 @@ local function refresh(p, frame, teams)
   local hidden = stats
     and stats.hidden_by_bucket
     and stats.hidden_by_bucket[p.force.index .. "/" .. p.surface.index]
-  local style = (options.visible or hidden) and Display.style(p.force)
-  if options.visible then refresh_options(options, p.force, pref, sources, style) end
   if hidden then
+    local style = Display.style(p.force)
     reasons[#reasons + 1] =
       L(style.group and "hidden-groups" or "hidden-markers", hidden, p.surface.name)
   end
@@ -339,7 +349,6 @@ local function refresh(p, frame, teams)
     search.tags = { fbm_quick = "group_search", keys = view.keys }
   end
   show_groups(p, finder, view.keys, view.searches)
-  if page then finder.visible = false end
 end
 
 local function stretch(el)

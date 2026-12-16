@@ -251,7 +251,6 @@ local function update_grant(box, names, reset)
   local possible = source and receiver and source ~= receiver or false
   if reset or not possible then
     section.forward.state, section.reverse.state = false, false
-    if section.settings.remote then section.settings.remote.state = false end
   end
   section.forward.enabled = possible
   section.reverse.visible = fields.field_two.state
@@ -262,6 +261,7 @@ local function update_grant(box, names, reset)
   section.forward.tooltip = section.forward.caption
   section.reverse.tooltip = section.reverse.caption
   local enabled = section.forward.state or section.reverse.state
+  if not enabled then section.settings.remote.state = false end
   section.settings.visible = enabled
   section.direction_hint.visible = enabled
 end
@@ -550,10 +550,14 @@ function RuleEditor.add(p)
   edit(p, rule)
 end
 
-function RuleEditor.changed()
+function RuleEditor.changed(event)
   storage.revision = storage.revision + 1
-  Tracker.reset()
+  Tracker.reset(event and event.surface_index)
   for _, p in pairs(game.connected_players) do
+    if storage.traitor_requests[p.index] then
+      Traitor.cancel(p)
+      p.print(L("traitor-expired"))
+    end
     local d = storage.editors[p.index]
     if d then
       if not p.admin or not p.gui.screen[root] then
@@ -591,7 +595,9 @@ local function read_rule(box, d)
   if section.forward.state or section.reverse.state then
     if r.source == r.receiver or (section.reverse.state and not r.two)
       or not game.forces[r.source] or not game.forces[r.receiver]
-      or not (r.marker or r.discover or r.refresh) then return nil, L("traitor-invalid") end
+      or not (r.marker or r.discover or r.refresh) then
+      return nil, L("traitor-invalid"), "sharing"
+    end
     local grid = section.settings
     local range, cooldown = tonumber(grid.range.text), tonumber(grid.cooldown.text)
     local limit = tonumber(grid.limit.text)
@@ -608,7 +614,7 @@ local function read_rule(box, d)
     if reason then return nil, reason, "traitor" end
     r.traitor = { forward = section.forward.state, reverse = section.reverse.state,
       destination = destination, admins = grid.admins.state, others = grid.others.state,
-      range = range, cooldown = cooldown, limit = limit, remote = grid.remote and grid.remote.state or false }
+      range = range, cooldown = cooldown, limit = limit, remote = grid.remote.state }
   end
   if #r.name < 1 or #r.name > 80 then return nil, L("invalid-name") end
   r.radius = tonumber(r.radius)

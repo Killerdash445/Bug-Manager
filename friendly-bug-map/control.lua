@@ -67,24 +67,32 @@ script.on_configuration_changed(function(event)
 end)
 
 script.on_event(ev.on_tick, Tracker.tick)
-script.on_event({
-  ev.on_entity_spawned,
-  ev.on_biter_base_built,
+local function observe(e)
+  Tracker.observe(e.entity)
+end
+
+local filters = {}
+for _, kind in ipairs(Rules.types) do
+  filters[#filters + 1] = { filter = "type", type = kind }
+end
+script.on_event({ ev.on_entity_spawned, ev.on_biter_base_built }, observe)
+for _, event in ipairs({
   ev.on_built_entity,
   ev.on_robot_built_entity,
   ev.script_raised_built,
   ev.script_raised_revive,
   ev.script_raised_teleported,
-}, function(e)
-  Tracker.observe(e.entity)
-end)
+}) do
+  script.on_event(event, observe, filters)
+end
 script.on_event(ev.on_entity_cloned, function(e)
   Tracker.observe(e.destination)
-end)
+end, filters)
 
 script.on_event({
   ev.on_force_created,
   ev.on_surface_created,
+  ev.on_surface_imported,
   ev.on_surface_deleted,
   ev.on_surface_renamed,
   ev.on_surface_cleared,
@@ -240,7 +248,7 @@ commands.add_command("bug-map", L("command-help"), function(e)
   elseif a == "refresh" then
     if storage.enabled then
       Tracker.reset()
-      reply(L("queued"))
+      reply(L(storage.tracking and "queued" or "idle-outputs"))
     else
       reply(L("start-first"))
     end
