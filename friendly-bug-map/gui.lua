@@ -16,7 +16,7 @@ end
 local function button(parent, label, id, extra)
   local tags = extra or {}
   tags.fbm = id
-  return parent.add { type = "button", caption = label, tags = tags }
+  return parent.add { type = "button", caption = label, tags = tags, tooltip = L("action-" .. id) }
 end
 
 local function window(p, title)
@@ -277,8 +277,9 @@ local function grant_controls(box, grant)
       tags = { fbm_field = "preview" }, tooltip = L("traitor-rule-help") }
   end
   local grid = table_section(section, "settings")
-  grid.add { type = "label", caption = L("traitor-destination") }
+  grid.add { type = "label", caption = L("traitor-destination"), tooltip = L("destination-help") }
   grid.add { type = "drop-down", name = "destination", items = { L("traitor-new"), L("traitor-enemy") },
+    tooltip = L("destination-help"),
     selected_index = grant.destination == "enemy" and 2 or 1 }
   local defaults = { range = 16, cooldown = 5, limit = 10 }
   for _, key in ipairs({ "range", "limit", "cooldown" }) do
@@ -286,7 +287,10 @@ local function grant_controls(box, grant)
     grid.add { type = "textfield", name = key, numeric = true,
       text = tostring(grant[key] or defaults[key]) }.style.width = 78
   end
-  grid.add { type = "checkbox", name = "admins", state = grant.admins or false, caption = L("traitor-admins") }
+  grid.add {
+    type = "checkbox", name = "admins", state = grant.admins or false,
+    caption = L("traitor-admins"), tooltip = L("traitor-admin-help"),
+  }
   grid.add { type = "checkbox", name = "others", state = grant.others or false,
     caption = L("traitor-others"), tooltip = L("traitor-others-help") }
   grid.add { type = "checkbox", name = "remote", state = grant.remote == true,
@@ -398,6 +402,7 @@ local function edit(p, r, i)
   for _, key in ipairs({ "sharing", "traitor", "filters", "surfaces" }) do
     local tab = stretch(tabs.add {
       type = "button", name = key, caption = L("tab-" .. key), tags = { fbm = "page" },
+      tooltip = L("tab-help-" .. key),
     })
     tab.style.minimal_width = 56
   end
@@ -464,8 +469,11 @@ local function edit(p, r, i)
   label("receiver")
   choice("source", names, r.source).tags = { fbm_field = "preview" }
   choice("receiver", names, r.receiver).tags = { fbm_field = "preview" }
+  fields.field_source.tooltip = L("source-force-help")
+  fields.field_receiver.tooltip = L("receiver-force-help")
   button(fields, L("swap"), "swap")
   check("two", L("both")).tags = { fbm_field = "preview" }
+  fields.field_two.tooltip = L("both-help")
   heading("outputs_title")
   fields = table_section(box, "outputs")
   for _, key in ipairs({ "marker", "discover", "refresh" }) do
@@ -474,6 +482,7 @@ local function edit(p, r, i)
   fields.add { type = "empty-widget" }
   entry("radius", L("radius")).tags = { fbm_field = "preview" }
   fields.field_radius.style.width = 76
+  fields.field_radius.tooltip = L("radius-help")
   hint("output_hint")
   grant_controls(box, r.traitor)
   hint("filters_hint")
@@ -487,16 +496,20 @@ local function edit(p, r, i)
   fields.field_entity_override.tags = { fbm_field = "filters" }
   entry("include", L("field-include"))
   entry("exclude", L("field-exclude"))
+  fields.field_include.tooltip = L("include-units-help")
+  fields.field_exclude.tooltip = L("exclude-units-help")
   hint("surfaces_hint")
   fields = table_section(box, "surfaces")
   check("surface_override", L("surface-override"))
   fields.add { type = "empty-widget" }
   label("surface-mode")
   choice("mode", { "All", "Allowlist", "Blocklist" }, r.mode)
+  fields.field_mode.tooltip = L("surfaces_hint")
   entry("surfaces", L("field-surfaces"))
   fields.field_surfaces.tooltip = L("surfaces-help")
   check("platform", L("platform"))
   check("sandbox", L("sandbox"))
+  fields.field_sandbox.tooltip = L("sandbox-help")
   local surfaces = {}
   for _, s in pairs(game.surfaces) do
     if not s.name:find(",", 1, true) and s.name == s.name:match("^%s*(.-)%s*$") then

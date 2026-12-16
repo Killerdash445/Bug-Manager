@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="friendly-bug-map/info.json">Source version <strong>1.3.18</strong></a>
+  <a href="friendly-bug-map/info.json">Source version <strong>1.3.19</strong></a>
   &nbsp;·&nbsp; Factorio <strong>2.1</strong> (tested on <strong>2.1.25</strong>)
   &nbsp;·&nbsp; <a href="LICENSE">MIT license</a>
 </p>
@@ -24,8 +24,8 @@
 </p>
 
 > [!TIP]
-> **What changed in 1.3.18**
-> Tracking rests when no map outputs are active. Mixed swarms share filter calculations, and renamed surfaces drop their old labels immediately. **Mark a traitor** now accounts for unit filters and overlapping permissions before offering the action.
+> **New in 1.3.19**<br>
+> Right-click the map toolbar biter to filter your own map. Pick a shorter label, hide small groups or focus on a particular swarm. Admins can set a team cap and choose which options players may change.
 
 ## On the map
 
@@ -34,6 +34,7 @@ Open **Bug Manager** beside the hotbar. If the shortcut is hidden, pin it from t
 | I want to… | Where to go | Who can use it |
 | --- | --- | --- |
 | Hide the overlay on my map | Biter button in remote view | Everyone |
+| Filter my markers | Right-click the biter or open **My map → My map filters** | When allowed by the team |
 | Find a swarm | **My map → Find a group → Locate group** | Players with map access |
 | Move a stuck bug to a hostile team | **Mark a traitor** at the top of the panel | Players authorised by a rule |
 | Choose marker styles and names | **Team display** and **Sources** | Admins |
@@ -41,7 +42,19 @@ Open **Bug Manager** beside the hotbar. If the shortcut is hidden, pin it from t
 
 A group labelled **Fox Swarm: 237 bugs** shows where those bugs were last seen together. The marker follows them as tracking updates. Tracking leaves the swarm’s orders alone. Nearby groups can show single-line labels on opposite sides of their map positions. At distant zoom levels, dense labels can still overlap.
 
-**Show or hide your swarm details.** Use **Hide details on my map** in the panel or click the biter in the shared mod toolbar during remote view. A **plain biter** means icons, names and counts are on. A **crossed-out biter** means they’re hidden on your map. Your choice survives reconnects. Teammates keep their own views, and discovery, map refresh and ordinary Factorio blips continue.
+### Personal map controls
+
+In remote view, use the **biter** in the shared mod toolbar. Your choices leave teammates’ maps, discovery, refresh and ordinary Factorio blips alone.
+
+| Action | Result |
+| --- | --- |
+| Click | Toggle your overlay. A crossed-out biter means hidden. |
+| Right-click | Open **My map filters**. Changes save immediately for your current team. Use **Back to map overview** to return to the finder. |
+| Shift-click | Show the overlay and cycle through **Team labels**, **First line only**, **Counts only** and **Icons only** when allowed. |
+
+**Example** — Choose **Counts only** and set **Minimum group size** to **10+** to keep larger swarms visible without their names. Counts fall back to icons wherever the team hides numbers. **First line only** removes the second line of Detailed labels.
+
+Select a **Source team** and untick **Show this team's markers on my map** to hide it. Type filters keep a mixed group if any selected type matches. Its count still includes the whole group. Minimum size applies to mobile units only. **Reset my filters and labels** restores team defaults for your current team.
 
 **Find a group.** Type `/bug-map reset-ui` to open or centre your marker panel. Under **Find a group**, search by source team or its custom map name. Select a result to see the coordinates. Click **Locate group** to centre remote view on its last known charted position. Results follow the surface you’re viewing. Zoomed-in live viewing still needs normal Factorio visibility.
 
@@ -95,9 +108,13 @@ If tracking changes while you are selecting, reopen Bug Manager and select again
 
 ## Make a busy map readable
 
+Admins manage the receiving team under **Team display**. The **Personal options** menu allows labels and filters, filters alone or the team view only. Restrictions temporarily override saved choices. Everyone can still hide their own overlay.
+
+**Team cap** limits markers per surface. Leave it at **0** for automatic or set a lower ceiling. For example, with a server cap of 32 and a team cap of 16, Balanced allows 16 markers and Minimal allows eight. Hover over the team marker total to see how many alternate drawings players share. Personal filters never add groups beyond the team limit.
+
 - **Name or filter a source.** Open **Sources** in the admin panel. Choose a source, enter a **Map name** and click **Apply name**. Apply a blank name to restore the team name. These choices affect everyone on the receiving team.
 - **Choose a preset under Team display.** **Minimal** shows an icon and ×12. **Balanced** shows the swarm name and family totals, such as 8 biters and 4 spitters. **Detailed** adds a second line listing up to three unit types by count, with a remainder for the rest. **Individual** gives each unit its own marker. Saves using the former Detailed preset keep that view under Individual.
-- **Keep scouts visible and text sparse.** Set **Show bug icons from** to 1 and **Show bug labels from** to 10. A group of nine keeps its icon and exact finder count. Individual units count as one. Both thresholds default to 1 and apply only to mobile bugs.
+- **Keep scouts visible and text sparse.** Set **Minimum bugs for an icon** to 1 and **Minimum bugs for a label** to 10. A group of nine keeps its icon and exact finder count. Individual units count as one. Both thresholds default to 1 and apply only to mobile bugs.
 - **Keep nests on a crowded map.** Set **Reserved nest slots** and click **Apply marker limits**. With a cap of 32 and four reserved slots, up to four eligible nest markers get priority on each surface. Unused slots go to the largest remaining groups. The default reservation is zero. Discovery and refresh continue beyond the display limits.
 - **Distinguish sources.** Select a source and set a short prefix such as **N** and a label colour such as `#FFD166`. Click **Apply label style**. Clear the fields to restore the defaults. Each receiving team has its own styles.
 - **Narrow one rule.** Open **Units** or **Surfaces** and enable the relevant override to choose creatures or surfaces for that rule. You can include modded units, exclude a soldier prototype, or skip space platforms and sandbox surfaces. For nest icons, enable both spawner tracking in the rule or map defaults and **Show tracked nests** for the receiving team.
@@ -111,7 +128,7 @@ Install **Bug Manager** from Factorio’s mod browser and use matching game and 
 
 - **Missing traitor button after reconnecting.** Use `/bug-map reset-ui` to bring the top of the panel into view. If an active grant is blocked, check the message above the tabs. If no grant appears, check the receiving team, rule direction and **Admins only** setting. **Allow remote view** requires a team grant.
 
-- **Ordinary blips but no labels.** Check the biter button in remote view, then read your status in `/bug-map reset-ui`. An admin can check the server’s **Show bug markers** switch, the receiving team’s source filter and whether an active rule shares markers on this surface. A rule referencing a missing team waits until that team exists or the rule is edited.
+- **Ordinary blips but no labels.** Check the biter button in remote view, then right-click and check your filters. An admin can check the server’s **Show bug markers** switch, team limits and active rules for this surface. A rule referencing a missing team waits until that team exists or the rule is edited.
 - **An empty group finder.** Check the viewed surface and clear the search. Individual-marker mode has no grouped entries to locate. The panel reports when the marker limit hides groups.
 - **A position that looks old.** Check **Last update** in the panel. An admin can inspect `/bug-map status` and use `/bug-map refresh` to queue a pass. If tracking is stopped, resume it with `/bug-map on`.
 
@@ -129,7 +146,7 @@ To pause tracking for everyone and remove Bug Manager’s markers, use `/bug-map
 <details>
 <summary><strong>Testing and performance</strong></summary>
 
-**1.3.18** passed direct upgrades and restarts from 25 earlier versions on Factorio 2.1.25. An isolated 80-mod server upgraded from 1.3.17. In a separate session with that profile, one client rejoined on **Sources**, then reconnected as a non-admin after a restart and transferred a biter remotely. Simultaneous players and long-running server load remain unverified.
+**1.3.19** passed direct upgrades and restarts from 26 earlier versions on Factorio 2.1.25. An isolated 80-mod server upgraded from 1.3.18. In a separate session on the same profile, one graphical client kept **Icons only** through a reconnect and a server restart. Remote traitor access still worked after rejoining as a non-admin. Simultaneous clients and long-running server load remain unverified.
 
 **1.3.14 performance comparison**
 

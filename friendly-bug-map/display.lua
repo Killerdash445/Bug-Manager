@@ -29,7 +29,7 @@ function Display.style(force)
     count = Rules.option("count"),
     kind = Rules.option("kind"),
   }
-  local cap = math.min(chosen.cap, Rules.option("cap"))
+  local cap = math.min(chosen.cap, Rules.option("cap"), pref.team_cap or 2048)
   return {
     preset = pref.preset,
     group = chosen.group, cap = cap, team = chosen.team, count = chosen.count, kind = chosen.kind,
@@ -44,6 +44,15 @@ end
 
 function Display.merged(event)
   storage.displays[event.source_index] = nil
+  for _, teams in pairs(storage.personal_maps) do
+    teams[event.source_index] = nil
+    for _, view in pairs(teams) do
+      if view.excluded[event.source_name] then
+        view.excluded[event.source_name] = nil
+        view.excluded[event.destination.name] = true
+      end
+    end
+  end
   for _, pref in pairs(storage.displays) do
     local aliases = pref.aliases
     if aliases and aliases[event.source_name] then

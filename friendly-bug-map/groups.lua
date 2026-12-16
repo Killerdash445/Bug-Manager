@@ -12,10 +12,6 @@ local function distance(a, b)
   return x * x + y * y
 end
 
-local function bin(part, x, y)
-  return part .. "/" .. x .. "/" .. y
-end
-
 function Groups.begin(p)
   p.groups, p.grid, p.members, p.membership, p.heaps = {}, {}, {}, {}, {}
   p.centres = {}
@@ -33,10 +29,13 @@ local function nearest(p, part, e, pos, old)
     return old
   end
   local bx, by = math.floor(pos.x / r), math.floor(pos.y / r)
+  local grid = p.grid[part] or {}
+  p.grid[part] = grid
   local best, score
   for x = bx - 1, bx + 1 do
+    local column = grid[x]
     for y = by - 1, by + 1 do
-      local anchors = p.grid[bin(part, x, y)]
+      local anchors = column and column[y]
       if anchors then
         for _, key in ipairs(anchors) do
           local d = distance(pos, p.groups[key].anchor)
@@ -65,13 +64,14 @@ local function nearest(p, part, e, pos, old)
     storage.group_serial = (storage.group_serial or 0) + 1
     key = part .. "/g" .. storage.group_serial
   end
-  local cell = bin(part, bx, by)
-  p.grid[cell] = p.grid[cell] or {}
-  table.insert(p.grid[cell], key)
+  local column = grid[bx] or {}
+  grid[bx] = column
+  column[by] = column[by] or {}
+  table.insert(column[by], key)
   return key
 end
 
-function Groups.sample(p, e, f, recent, pos, surface, output)
+function Groups.sample(p, e, f, recent, pos, output, id)
   local index = output.index
   local style = p.styles[index]
   if not style then
@@ -87,17 +87,16 @@ function Groups.sample(p, e, f, recent, pos, surface, output)
   end
   if last.surface ~= recent.surface or last.x ~= x or last.y ~= y then
     last.surface, last.x, last.y = recent.surface, x, y
-    last.charted = f.is_chunk_charted(surface, { x, y })
+    last.charted = f.is_chunk_charted(recent.surface, { x, y })
   end
   if not last.charted then return end
   if not output.part then
     local entity_type = e.type
     output.kind = entity_type == "unit" and "bug" or entity_type == "unit-spawner" and "nest" or "turret"
     output.bucket = index .. "/" .. recent.surface
-    output.part = output.bucket .. "/" .. e.force.index .. "/" .. output.kind
+    output.part = output.bucket .. "/" .. e.force_index .. "/" .. output.kind
   end
   local bucket, kind, part = output.bucket, output.kind, output.part
-  local id = e.unit_number
   local member = part .. "/" .. id
   local key = member
   if style.group then
@@ -115,7 +114,7 @@ function Groups.sample(p, e, f, recent, pos, surface, output)
       sum_y = 0,
       count = 0,
       priority = id,
-      force = f.index,
+      force = index,
       surface = recent.surface,
       source = e.force.name,
       kind = kind,
@@ -132,7 +131,7 @@ function Groups.sample(p, e, f, recent, pos, surface, output)
   end
   m.sum_x, m.sum_y = m.sum_x + pos.x, m.sum_y + pos.y
   m.count = m.count + 1
-  if style.preset == "Balanced" and kind == "bug" then
+  if kind == "bug" then
     local family = output.family
     if not family then
       local name = recent.prototype
@@ -143,9 +142,13 @@ function Groups.sample(p, e, f, recent, pos, surface, output)
       end
       output.family = family
     end
-    m.families = m.families or {}
-    m.families[family] = (m.families[family] or 0) + 1
-  elseif style.preset == "Detailed" then
+    m[family] = true
+    if style.preset == "Balanced" then
+      m.families = m.families or {}
+      m.families[family] = (m.families[family] or 0) + 1
+    end
+  end
+  if style.preset == "Detailed" then
     local name = recent.prototype
     m.types = m.types or {}
     m.types[name] = (m.types[name] or 0) + 1
@@ -226,13 +229,12 @@ function Groups.represent(p, v)
     return
   end
   local m = v.group
-  if not p.wanted[m.key] or not v.entity.valid then return end
-  local delta_x = v.pos.x - m.sum_x / m.count
-  local delta_y = v.pos.y - m.sum_y / m.count
-  local score = delta_x ^ 2 + delta_y ^ 2
+  if not p.wanted[m.key] then return end
+  local score = distance(v.pos, p.centres[m.key])
   local old = storage.tags[m.key]
   if old and old.representative == v.id then score = math.max(0, math.sqrt(score) - 2) ^ 2 end
   if not m.entity or score < m.score or (score == m.score and v.id < m.representative) then
+    if not v.entity.valid then return end
     if not m.entity then table.insert(p.order, m.key) end
     m.entity, m.pos, m.score, m.representative = v.entity, v.pos, score, v.id
   end

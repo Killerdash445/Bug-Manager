@@ -1,76 +1,44 @@
 local Text = require("ui-text")
--- An empty player filter means everyone, so hide an empty audience.
+local Personal = require("personal")
 local Markers = {}
 
-function Markers.destroy(rec)
-  if rec.marker and rec.marker.valid then rec.marker.destroy() end
-  if rec.detail and rec.detail.valid then rec.detail.destroy() end
+local function remove(rec, key)
+  local object = rec[key]
+  if object and object.valid then object.destroy() end
+  rec[key] = nil
 end
 
-function Markers.audience(force)
-  local allowed, restricted = {}, false
-  for _, p in pairs(force.players) do
+function Markers.destroy(rec)
+  remove(rec, "marker")
+  remove(rec, "detail")
+  remove(rec, "compact")
+  remove(rec, "symbol")
+end
+
+local function audience(force)
+  local pref = storage.displays and storage.displays[force.index]
+  local defaults, custom, restricted = {}, {}, false
+  local players = force.connected_players
+  if #players == 0 then players = force.players end
+  for _, p in pairs(players) do
     if storage.hidden_details[p.index] then
       restricted = true
     else
-      allowed[#allowed + 1] = p.index
-    end
-  end
-  return { players = restricted and allowed or {}, visible = not restricted or #allowed > 0 }
-end
-
-local function set_audience(object, audience)
-  object.visible = audience.visible
-  object.players = audience.players
-end
-
-local function update_audience(rec, audience)
-  set_audience(rec.marker, audience)
-  if rec.detail and rec.detail.valid then set_audience(rec.detail, audience) end
-end
-
-function Markers.refresh_audience(force)
-  local audience = Markers.audience(force)
-  storage.marker_audiences[force.index] = audience
-  for _, rec in pairs(storage.tags or {}) do
-    if rec.force == force and rec.marker.valid then
-      update_audience(rec, audience)
-    end
-  end
-end
-
-function Markers.init(upgrading)
-  storage.hidden_details = storage.hidden_details or {}
-  storage.marker_audiences = {}
-  for _, force in pairs(game.forces) do
-    storage.marker_audiences[force.index] = Markers.audience(force)
-  end
-  local retained = upgrading and {}
-  for key, rec in pairs(storage.tags or {}) do
-    if rec.tag and rec.tag.valid then rec.tag.destroy() end
-    if rec.tag or not rec.marker or not rec.marker.valid or not rec.force or not rec.force.valid then
-      Markers.destroy(rec)
-      storage.tags[key] = nil
-    else
-      update_audience(rec, storage.marker_audiences[rec.force.index])
-      if retained then
-        retained[rec.marker.id] = true
-        if rec.detail and rec.detail.valid then retained[rec.detail.id] = true end
+      local viewer = Personal.viewer(p, pref and pref.policy)
+      if viewer then
+        custom[#custom + 1] = viewer
+        restricted = true
+      else
+        defaults[#defaults + 1] = p.index
       end
     end
   end
-  if retained then
-    for _, obj in pairs(rendering.get_all_objects(script.mod_name)) do
-      if obj.type == "text" and obj.render_mode == "chart" and not retained[obj.id] then
-        obj.destroy()
-      end
-    end
-  end
+  local result = { defaults = defaults, custom = custom, unrestricted = not restricted }
+  storage.marker_audiences[force.index] = result
+  return result
 end
 
 local function draw(force, surface, position, second_line)
-  local audience = storage.marker_audiences[force.index] or Markers.audience(force)
-  storage.marker_audiences[force.index] = audience
   return rendering.draw_text {
     surface = surface,
     target = position,
@@ -84,18 +52,107 @@ local function draw(force, surface, position, second_line)
     vertical_alignment = second_line and "top" or "bottom",
     color = second_line and { 1, 0.87, 0.55 } or { 1, 1, 1 },
     forces = { force },
-    players = audience.players,
-    visible = audience.visible,
+    visible = false,
   }
 end
 
+-- Factorio treats an empty player list as unrestricted.
+local function show(object, players, unrestricted)
+  object.players = players
+  object.visible = unrestricted or #players > 0
+end
+
+local function variant(rec, key, players)
+  if not players then
+    if rec[key] then remove(rec, key) end
+    return
+  end
+  if not rec[key] or not rec[key].valid then
+    rec[key] = draw(rec.force, rec.marker.surface, rec.position, false)
+  end
+  local sprite = "[img=entity/" .. rec.icon .. "]"
+  local obj = rec[key]
+  obj.text = key == "compact" and { "", sprite, " ", Text.get("map-tally", rec.count) } or sprite
+  obj.vertical_alignment = rec.below and "top" or "bottom"
+  show(obj, players, false)
+end
+
+local function update_audience(rec, viewers)
+  local main, detail = viewers.defaults, viewers.defaults
+  local counts, icons
+  if #viewers.custom > 0 then
+    main, detail = {}, {}
+    for _, id in ipairs(viewers.defaults) do
+      main[#main + 1], detail[#detail + 1] = id, id
+    end
+    for _, viewer in ipairs(viewers.custom) do
+      local mode = Personal.mode(viewer, rec)
+      if mode == "icon" then
+        icons = icons or {}
+        icons[#icons + 1] = viewer.index
+      elseif mode == "count" then
+        counts = counts or {}
+        counts[#counts + 1] = viewer.index
+      elseif mode then
+        main[#main + 1] = viewer.index
+        if mode == "team" then detail[#detail + 1] = viewer.index end
+      end
+    end
+  end
+  show(rec.marker, main, viewers.unrestricted)
+  if rec.detail and rec.detail.valid then show(rec.detail, detail, viewers.unrestricted) end
+  variant(rec, "compact", counts)
+  variant(rec, "symbol", icons)
+end
+
+function Markers.refresh_audience(force)
+  local viewers = audience(force)
+  for _, rec in pairs(storage.tags or {}) do
+    if rec.force == force and rec.marker.valid then update_audience(rec, viewers) end
+  end
+end
+
+function Markers.init(upgrading)
+  storage.hidden_details = storage.hidden_details or {}
+  storage.personal_maps = storage.personal_maps or {}
+  storage.marker_audiences = {}
+  for _, force in pairs(game.forces) do
+    audience(force)
+  end
+  local retained = upgrading and {}
+  for key, rec in pairs(storage.tags or {}) do
+    if rec.tag and rec.tag.valid then rec.tag.destroy() end
+    if rec.tag or not rec.marker or not rec.marker.valid or not rec.force or not rec.force.valid then
+      Markers.destroy(rec)
+      storage.tags[key] = nil
+    else
+      update_audience(rec, storage.marker_audiences[rec.force.index])
+      if retained then
+        retained[rec.marker.id] = true
+        if rec.detail and rec.detail.valid then retained[rec.detail.id] = true end
+        if rec.compact then retained[rec.compact.id] = true end
+        if rec.symbol then retained[rec.symbol.id] = true end
+      end
+    end
+  end
+  if retained then
+    for _, obj in pairs(rendering.get_all_objects(script.mod_name)) do
+      if obj.type == "text" and obj.render_mode == "chart" and not retained[obj.id] then
+        obj.destroy()
+      end
+    end
+  end
+end
+
 function Markers.set_label(rec, icon, label, identity, breakdown)
+  local refresh = rec.dirty or rec.icon ~= icon or (rec.label == "") ~= (label == "")
   local prefix = rec.preset ~= "Minimal" and identity and identity.prefix or nil
   local colour = identity and identity.colour
   if breakdown then
     if not rec.detail or not rec.detail.valid then
       rec.detail = draw(rec.force, rec.marker.surface, rec.position, true)
       rec.breakdown = nil
+      refresh = true
     end
     if not Text.same(rec.breakdown, breakdown) then rec.detail.text = breakdown end
     rec.breakdown = breakdown
@@ -103,7 +160,10 @@ function Markers.set_label(rec, icon, label, identity, breakdown)
     if rec.detail.valid then rec.detail.destroy() end
     rec.detail, rec.breakdown = nil, nil
   end
-  if rec.icon == icon and rec.prefix == prefix and rec.colour == colour and Text.same(rec.label, label) then return end
+  if not refresh and rec.prefix == prefix and rec.colour == colour
+    and Text.same(rec.label, label) then
+    return
+  end
   local text = "[img=entity/" .. icon .. "]"
   if label ~= "" then
     local detail = prefix and { "", prefix, " · ", label } or label
@@ -112,6 +172,10 @@ function Markers.set_label(rec, icon, label, identity, breakdown)
   end
   rec.marker.text = text
   rec.icon, rec.label, rec.prefix, rec.colour = icon, label, prefix, colour
+  if refresh then
+    rec.dirty = nil
+    update_audience(rec, storage.marker_audiences[rec.force.index] or audience(rec.force))
+  end
 end
 
 -- The chart and minimap share a rendering. Stagger nearby labels without
@@ -143,10 +207,11 @@ function Markers.update(pass, key, m, force, entity, label, identity, breakdown)
   local rec = storage.tags[key]
   local pos = m.pos
   if rec and rec.marker.valid then
-    rec.count = m.count
     if pos.x ~= rec.position.x or pos.y ~= rec.position.y then
       rec.marker.target = pos
       if rec.detail and rec.detail.valid then rec.detail.target = pos end
+      if rec.compact and rec.compact.valid then rec.compact.target = pos end
+      if rec.symbol and rec.symbol.valid then rec.symbol.target = pos end
       rec.position = pos
     end
   else
@@ -171,12 +236,20 @@ function Markers.update(pass, key, m, force, entity, label, identity, breakdown)
     rec.marker.vertical_alignment = "bottom"
     rec.readable = true
   end
+  if rec.count ~= m.count or rec.biters ~= m.biters or rec.spitters ~= m.spitters
+    or rec.other ~= m.other or rec.show_count ~= m.style.count or rec.preset ~= m.style.preset then
+    local viewers = storage.marker_audiences[force.index]
+    rec.dirty = viewers and #viewers.custom > 0
+  end
+  rec.count, rec.show_count = m.count, m.style.count
+  rec.biters, rec.spitters, rec.other = m.biters, m.spitters, m.other
   rec.species, rec.representative = m.species, m.representative
   rec.preset, rec.families, rec.types = m.style.preset, m.families, m.types
   local below = m.group and label ~= "" and not breakdown and below_anchor(pass, m, rec.below)
   if (rec.below or false) ~= below then
     rec.marker.vertical_alignment = below and "top" or "bottom"
     rec.below = below
+    if rec.compact or rec.symbol then rec.dirty = true end
   end
   Markers.set_label(rec, entity.name, label, identity, breakdown)
 end

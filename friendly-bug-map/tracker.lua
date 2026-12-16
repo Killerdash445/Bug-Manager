@@ -7,9 +7,9 @@ local Tracker = {}
 
 -- Active entities form an insertion-ordered linked list. Cursors and LuaObjects
 -- are saved with the map, including a partly finished reconciliation sweep.
-local function routes_for(entity)
-  if entity and entity.valid and entity.unit_number then
-    return storage.routes[entity.force.name]
+local function routes_for(entity, known_id)
+  if entity and entity.valid and (known_id or entity.unit_number) then
+    return storage.routes_by_index[entity.force_index]
   end
 end
 
@@ -107,6 +107,10 @@ end
 function Tracker.reset(changed_surface)
   local previous = storage.routes or {}
   storage.routes, storage.chart_active, storage.markers_active = Rules.compile()
+  storage.routes_by_index = {}
+  for name, routes in pairs(storage.routes) do
+    storage.routes_by_index[game.forces[name].index] = routes
+  end
   storage.tracking = storage.chart_active or storage.markers_active
   storage.marker_stats = nil
   if not storage.enabled or not storage.tracking then
@@ -229,8 +233,8 @@ local function queue_chunks(p, rectangles, force, surface, pos, radius, action)
   end
 end
 
-local function outputs_for(routes, e, recent)
-  local surface, prototype = e.surface.index, e.name
+local function outputs_for(routes, e, recent, surface)
+  local prototype = e.name
   -- Reuse filters for mixed swarms within this tick and source/surface only.
   if recent.routes ~= routes or recent.surface ~= surface then
     recent.routes, recent.surface, recent.outputs = routes, surface, {}
@@ -252,12 +256,12 @@ local function outputs_for(routes, e, recent)
   return output
 end
 
-local function sample(p, e, recent)
-  local routes = routes_for(e)
+local function sample(p, e, recent, id)
+  local routes = routes_for(e, id)
   if not routes then return false end
-  local output = outputs_for(routes, e, recent)
+  local output = outputs_for(routes, e, recent, e.surface_index)
   if not next(output) then return false end
-  local pos, surface = e.position, e.surface
+  local pos = e.position
   for name, o in pairs(output) do
     if not o.force then
       o.force = game.forces[name]
@@ -268,7 +272,7 @@ local function sample(p, e, recent)
         local kind = e.type == "unit-spawner" and "nest" or "other"
         o.show = Display.allows(Display.preferences(o.force), e.force.name, kind)
       end
-      if o.show then Groups.sample(p, e, o.force, recent, pos, surface, o) end
+      if o.show then Groups.sample(p, e, o.force, recent, pos, o, id) end
     end
     if p.chart then
       local fi, si = o.index, recent.surface
@@ -401,7 +405,7 @@ function Tracker.tick()
       local n = storage.nodes[id]
       p.cursor = n.next
       if id == p.last then p.cursor = nil end
-      if not sample(p, n.entity, recent) then forget(id, n) end
+      if not sample(p, n.entity, recent, id) then forget(id, n) end
     elseif p.phase == "sample" then
       p.grid, p.styles, p.chunks = nil, nil, nil
       p.phase = "chart"

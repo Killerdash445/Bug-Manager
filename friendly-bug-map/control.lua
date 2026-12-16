@@ -109,8 +109,8 @@ end)
 
 script.on_event(ev.on_forces_merged, function(e)
   storage.marker_audiences[e.source_index] = nil
-  Markers.refresh_audience(e.destination)
   Display.merged(e)
+  Markers.refresh_audience(e.destination)
   if e.source_name == "traitor" then storage.traitor_force = nil end
   local function affected(name)
     return name == e.source_name or name == e.destination.name
@@ -287,7 +287,8 @@ script.on_event({
   local p = game.get_player(e.player_index)
   if e.name == ev.on_player_changed_force or e.name == ev.on_player_changed_surface
     or e.name == ev.on_player_controller_changed then Traitor.cancel(p) end
-  if e.name == ev.on_player_created or e.name == ev.on_player_changed_force then
+  if e.name == ev.on_player_created or e.name == ev.on_player_changed_force
+    or e.name == ev.on_player_joined_game then
     if e.force and e.force.valid then Markers.refresh_audience(e.force) end
     Markers.refresh_audience(p.force)
   end
@@ -310,6 +311,7 @@ script.on_event({ ev.on_player_demoted, ev.on_player_left_game }, function(e)
   Traitor.cancel(p)
   RuleEditor.close(p)
   if e.name == ev.on_player_demoted then Panel.sync(p) end
+  if e.name == ev.on_player_left_game then Markers.refresh_audience(p.force) end
 end)
 
 script.on_event(ev.on_player_removed, function(e)
@@ -318,6 +320,7 @@ script.on_event(ev.on_player_removed, function(e)
   storage.quick_help[e.player_index] = nil
   storage.expanded_team_settings[e.player_index] = nil
   storage.hidden_details[e.player_index] = nil
+  storage.personal_maps[e.player_index] = nil
   for _, f in pairs(game.forces) do
     Markers.refresh_audience(f)
   end

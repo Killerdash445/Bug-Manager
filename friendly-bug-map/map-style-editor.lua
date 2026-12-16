@@ -2,7 +2,7 @@ local Text = require("ui-text")
 local L = Text.get
 local Editor = {}
 
-local limits = { "icon_min", "label_min", "nest_slots" }
+local limits = { "icon_min", "label_min", "nest_slots", "team_cap" }
 local identity = { "prefix", "colour" }
 
 local function form(parent, name, fields, numeric)
@@ -19,6 +19,7 @@ local function form(parent, name, fields, numeric)
   end
   box.add {
     type = "button", caption = L("apply-" .. name), name = "apply_" .. name,
+    tooltip = L("apply-" .. name .. "-help"),
     tags = { fbm_quick = "apply_" .. name },
   }.style.horizontally_stretchable = true
 end
@@ -28,7 +29,10 @@ function Editor.add_identity(options) form(options, "identity", identity, false)
 
 local function values(pref, source)
   if source == nil then
-    return { tostring(pref.icon_min or 1), tostring(pref.label_min or 1), tostring(pref.nest_slots or 0) }
+    return {
+      tostring(pref.icon_min or 1), tostring(pref.label_min or 1),
+      tostring(pref.nest_slots or 0), tostring(pref.team_cap or 0),
+    }
   end
   local id = pref.identities and pref.identities[source] or {}
   return { id.prefix or "", id.colour or "" }
@@ -117,9 +121,16 @@ function Editor.apply(p, options, source, pref, action)
       p.print(L("limits-error"))
       return
     end
-    if icon ~= (pref.icon_min or 1) or slots ~= (pref.nest_slots or 0) then change = "markers"
+    local cap = tonumber(entered[4])
+    if not cap or cap % 1 ~= 0 or cap < 0 or cap > 2048 then
+      p.print(L("cap-error"))
+      return
+    end
+    if icon ~= (pref.icon_min or 1) or slots ~= (pref.nest_slots or 0)
+      or cap ~= (pref.team_cap or 0) then change = "markers"
     elseif label ~= (pref.label_min or 1) then change = "labels" end
     pref.icon_min, pref.label_min, pref.nest_slots = icon, label, slots
+    pref.team_cap = cap > 0 and cap or nil
   else
     local prefix = entered[1]:match("^%s*(.-)%s*$")
     local colour = entered[2]:match("^%s*(.-)%s*$"):upper()

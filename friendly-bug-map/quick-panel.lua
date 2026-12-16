@@ -1,6 +1,7 @@
 local Text = require("ui-text")
 local L = Text.get
 local Display = require("display")
+local Personal = require("personal")
 local StyleEditor = require("map-style-editor")
 local Rules = require("rules")
 local Tracker = require("tracker")
@@ -135,15 +136,22 @@ local function show_groups(p, body, keys, cache)
   refresh_locate(p, body, true)
 end
 
--- A refresh batch shares one census across open panels. Selections, access and
--- personal visibility are always evaluated for the player receiving the panel.
+local function filtering(p, overview)
+  return overview.filters.visible and Display.preferences(p.force).policy ~= "locked"
+end
+
+-- Only build group lists for teams and surfaces with an open finder.
 local function panel_views(players)
-  local teams = {}
+  local teams, count_markers = {}, false
   for _, p in pairs(players) do
-    if p.gui.screen[window] then
+    local frame = p.gui.screen[window]
+    if frame then
       local id = p.force.index
-      teams[id] = teams[id] or { total = 0, groups = 0, surfaces = {}, sources = {} }
-      if not p.admin or not storage.expanded_team_settings[p.index] then
+      teams[id] = teams[id] or { total = 0, groups = 0, extra = 0, surfaces = {}, sources = {} }
+      local page = p.admin and storage.expanded_team_settings[p.index]
+      if page == true then count_markers = true end
+      if not page and not filtering(p, frame.body.overview) then
+        count_markers = true
         local surfaces, index = teams[id].surfaces, p.surface.index
         surfaces[index] = surfaces[index] or { rows = {} }
       end
@@ -161,11 +169,13 @@ local function panel_views(players)
       end
     end
   end
-  for key, rec in pairs(storage.tags or {}) do
+  for key, rec in pairs(count_markers and storage.tags or {}) do
     if rec.marker.valid and rec.force.valid then
       local team = teams[rec.force.index]
       if team then
         team.total = team.total + 1
+        if rec.compact then team.extra = team.extra + 1 end
+        if rec.symbol then team.extra = team.extra + 1 end
         if rec.group then
           team.groups = team.groups + 1
           local view = team.surfaces[rec.marker.surface.index]
@@ -239,7 +249,10 @@ local function select_page(admin, page, force)
   options.scope.caption = L("team-page", force.name)
   if options.tags.page == page then return end
   options.tags = { page = page }
-  for _, name in ipairs({ "show", "nests", "preset_title", "preset", "settings", "example", "limits", "separator" }) do
+  for _, name in ipairs({
+    "show", "nests", "preset_title", "preset", "settings", "example", "limits", "separator",
+    "access", "load_info",
+  }) do
     options[name].visible = page == true
   end
   for _, name in ipairs({ "source_title", "source", "include", "alias_title", "alias_row", "identity" }) do
@@ -259,6 +272,7 @@ local function refresh(p, frame, teams)
   local page = p.admin and storage.expanded_team_settings[p.index] or nil
   select_page(admin, page, p.force)
   overview.visible = not page
+  local editing = not page and filtering(p, overview)
   local tools = b.tools
   local allowed, reason = Traitor.available(p, tools.traitor_scope)
   b.traitor_notice.visible = reason ~= nil
@@ -266,7 +280,8 @@ local function refresh(p, frame, teams)
   tools.visible, tools.traitor.visible = allowed, allowed
   if allowed then
     local hint = L(p.controller_type == defines.controllers.remote and "traitor-remote-hint" or "traitor-hint")
-    tools.instructions.visible, tools.traitor_scope.visible = not page, not page
+    tools.instructions.visible = not page and not editing
+    tools.traitor_scope.visible = tools.instructions.visible
     tools.instructions.caption = hint
     tools.traitor.tooltip = Text.join({ tools.traitor_scope.caption, hint }, "\n")
   else
@@ -275,18 +290,23 @@ local function refresh(p, frame, teams)
   end
   local hidden_details = storage.hidden_details[p.index]
   overview.personal.caption = L(hidden_details and "personal-show" or "personal-hide")
-  overview.personal.tooltip = L(hidden_details and "show-details" or "hide-details")
+  overview.personal.tooltip = L("personal-help")
   if p.admin then
     admin.bar.config.caption = #storage.rules == 0 and L("first-rule") or L("sharing-rules")
   end
   frame.tags = { force = p.force.index, surface = p.surface.index }
   if page then
     finder.visible = false
-    refresh_options(options, p.force, pref, team.sources, Display.style(p.force))
+    local style = Display.style(p.force)
+    refresh_options(options, p.force, pref, team.sources, style)
+    if page == true then Personal.team(options, pref, team, style) end
     return
   end
   overview.head.team.caption = L("receiving-team", p.force.name)
   overview.head.team.tooltip = p.force.name
+  Personal.refresh(p, overview, pref, team.sources, choices, selected)
+  overview.count.visible, overview.update.visible = not editing, not editing
+  if overview.help then overview.help.visible = not editing end
   local state = "icons-on"
   if not storage.enabled then
     state = "paused"
@@ -294,6 +314,15 @@ local function refresh(p, frame, teams)
     state = "master-off"
   elseif not pref.show then
     state = "team-off"
+  end
+  local sources = team.sources
+  if #sources == 0 and state == "icons-on" then state = "no-incoming" end
+  if state == "icons-on" and hidden_details then state = "personal-off" end
+  overview.head.visibility.caption = L(state)
+  if editing then
+    overview.reasons.visible = false
+    finder.visible = false
+    return
   end
   local pass = storage.pass
   if not storage.enabled then
@@ -319,10 +348,6 @@ local function refresh(p, frame, teams)
       or L("waiting")
     overview.update.caption = pass and L("pair", overview.update.caption, age) or age
   end
-  local sources = team.sources
-  if #sources == 0 and state == "icons-on" then state = "no-incoming" end
-  if state == "icons-on" and storage.hidden_details[p.index] then state = "personal-off" end
-  overview.head.visibility.caption = L(state)
   local filtered = {}
   for _, name in ipairs(sources) do
     if pref.excluded[name] then filtered[#filtered + 1] = name end
@@ -378,6 +403,7 @@ local function fit(p, frame)
   for _, label in ipairs({
     overview.update,
     overview.reasons,
+    options.load_info,
     options.settings,
     options.example,
     finder.search_label,
@@ -401,7 +427,7 @@ local function fit(p, frame)
   end
 end
 
-local function open(p)
+local function open(p, show_filters)
   local frame = p.gui.screen.add { type = "frame", name = window, direction = "vertical" }
   local title = frame.add { type = "flow", name = "header" }
   title.drag_target = frame
@@ -432,8 +458,10 @@ local function open(p)
   local bar = stretch(admin.add { type = "flow", name = "bar" })
   bar.style.horizontal_spacing = 2
   for _, tab in ipairs({
-    { "my_map", "my-map" }, { "team_options", "team-options", scope },
-    { "sources", "sources", scope }, { "config", "sharing-rules", L("rules-scope") },
+    { "my_map", "my-map", L("map-tab-help") },
+    { "team_options", "team-options", L("team-tab-help") },
+    { "sources", "sources", L("sources-tab-help") },
+    { "config", "sharing-rules", L("rules-tab-help") },
   }) do
     local button = stretch(add(bar, tab[1], { type = "button", caption = L(tab[2]), tooltip = tab[3] }))
     button.style.minimal_width = 56
@@ -450,7 +478,7 @@ local function open(p)
   overview.add { type = "label", name = "reasons" }.style.single_line = false
   stretch(add(overview, "personal", { type = "button" })).style.top_margin = 6
   if not storage.quick_help[p.index] then
-    local hint = overview.add { type = "label", caption = L("personal-hint") }
+    local hint = overview.add { type = "label", name = "help", caption = L("personal-hint") }
     hint.style.single_line = false
     hint.style.horizontally_squashable = true
     storage.quick_help[p.index] = true
@@ -465,7 +493,9 @@ local function open(p)
   local actions = stretch(finder.add { type = "flow", name = "actions" })
   actions.style.top_margin = 4
   actions.style.vertical_align = "center"
-  local groups = stretch(add(actions, "group_list", { type = "list-box", items = {} }))
+  local groups = stretch(add(actions, "group_list", {
+    type = "list-box", items = {}, tooltip = L("group-help"),
+  }))
   groups.style.minimal_width = 80
   groups.style.horizontally_squashable = true
   add(actions, "locate", { type = "button", caption = L("locate"), tooltip = L("locate-help") })
@@ -489,18 +519,21 @@ local function open(p)
   options.add { type = "label", name = "preset_title", caption = L("preset"), style = "semibold_label" }.style.top_margin = 8
   stretch(add(options, "preset", {
     type = "drop-down",
+    tooltip = L("preset-help"),
     items = { L("preset-server"), L("preset-minimal"), L("preset-balanced"), L("preset-detailed"), L("individual") },
   }))
   options.add { type = "label", name = "settings" }.style.single_line = false
   options.add { type = "label", name = "example", style = "semibold_label" }.style.single_line = false
   options.add { type = "line", name = "separator" }.style.top_margin = 6
+  Personal.build(overview, options, add)
+  if show_filters then overview.filters.visible = true end
   StyleEditor.add_limits(options)
   options.add { type = "label", name = "source_title", caption = L("source-team"), style = "semibold_label" }
-  stretch(add(options, "source", { type = "drop-down", items = {} }))
+  stretch(add(options, "source", { type = "drop-down", items = {}, tooltip = L("sources-tab-help") }))
   add(
     options,
     "include",
-    { type = "checkbox", caption = L("include-source"), state = true, tooltip = scope }
+    { type = "checkbox", caption = L("include-source"), state = true, tooltip = L("include-help") }
   )
   options.add { type = "label", name = "alias_title", caption = L("alias"), style = "semibold_label" }.style.top_margin = 8
   local alias_row = stretch(options.add { type = "flow", name = "alias_row" })
@@ -508,7 +541,9 @@ local function open(p)
     alias_row.add { type = "textfield", name = "alias_field", text = "", tooltip = L("alias-hint") }
   )
   alias.style.minimal_width = 70
-  add(alias_row, "apply_alias", { type = "button", caption = L("apply-name") })
+  add(alias_row, "apply_alias", {
+    type = "button", caption = L("apply-name"), tooltip = L("alias-hint"),
+  })
   StyleEditor.add_identity(options)
   options.identity.style.top_margin = 8
   fit(p, frame)
@@ -560,8 +595,14 @@ local function sync_map_button(p)
   end
 end
 
-local function display_changed(force, labels_only, source)
-  if labels_only then Tracker.relabel(force, source) else Tracker.display_changed(force) end
+local function display_changed(force, change, source)
+  if change == "policy" then
+    Markers.refresh_audience(force)
+  elseif change == "labels" then
+    Tracker.relabel(force, source)
+  else
+    Tracker.display_changed(force)
+  end
   local teams = panel_views(force.connected_players)
   for _, mate in pairs(force.connected_players) do
     sync_map_button(mate)
@@ -603,13 +644,15 @@ function Panel.init(replace_old_panels)
   end
 end
 
-function Panel.reset(p)
-  Panel.sync(p, true)
+function Panel.reset(p, show_filters)
   local frame = p.gui.screen[window]
-  if frame then
+  if show_filters then storage.expanded_team_settings[p.index] = nil end
+  if frame and show_filters then frame.body.overview.filters.visible = true end
+  Panel.sync(p, true)
+  if frame and frame.valid then
     frame.force_auto_center()
   else
-    open(p)
+    open(p, show_filters)
   end
 end
 
@@ -633,7 +676,20 @@ function Panel.event(event)
       event.name == defines.events.on_gui_click
       and (action == "personal" or p.controller_type == defines.controllers.remote)
     then
-      storage.hidden_details[p.index] = not storage.hidden_details[p.index] or nil
+      if action == "map_visibility" and event.button == defines.mouse_button_type.right then
+        Panel.reset(p, true)
+        return true
+      elseif action == "map_visibility" and event.shift then
+        local level = Personal.cycle(p)
+        if not level then
+          p.print(L("level-locked"))
+          return true
+        end
+        storage.hidden_details[p.index] = nil
+        p.print(L("filters-title", level))
+      else
+        storage.hidden_details[p.index] = not storage.hidden_details[p.index] or nil
+      end
       Markers.refresh_audience(p.force)
       sync_map_button(p)
       local frame = p.gui.screen[window]
@@ -652,6 +708,21 @@ function Panel.event(event)
     show_groups(p, frame.body.finder, el.tags.keys or {})
     return true
   end
+  if action == "my_filters" or action:sub(1, 5) == "mine_" then
+    if event.name == ev.on_gui_click and action ~= "my_filters" and action ~= "mine_reset" then
+      return true
+    end
+    local overview = frame.body.overview
+    if not overview.visible then return true end
+    local box = overview.filters
+    if action == "my_filters" and event.name == ev.on_gui_click then
+      box.visible = not box.visible
+    elseif Personal.change(p, event, box, action, selected) then
+      Markers.refresh_audience(p.force)
+    end
+    refresh(p, frame)
+    return true
+  end
   if event.name == ev.on_gui_click then
     if action == "close" then
       frame.destroy()
@@ -659,6 +730,7 @@ function Panel.event(event)
       if Traitor.start(p) then frame.destroy() end
     elseif p.admin and (action == "my_map" or action == "team_options" or action == "sources") then
       local page = action == "team_options" or (action == "sources" and "sources" or nil)
+      if action == "my_map" then frame.body.overview.filters.visible = false end
       storage.expanded_team_settings[p.index] = page
       refresh(p, frame)
       frame.body.scroll_to_top()
@@ -675,7 +747,7 @@ function Panel.event(event)
       if not p.admin or not options.visible then return true end
       local source = action ~= "apply_limits" and selected(options.source) or nil
       local change = StyleEditor.apply(p, options, source, Display.preferences(p.force), action)
-      if change then display_changed(p.force, change == "labels", source) end
+      if change then display_changed(p.force, change, source) end
     elseif action == "locate" then
       local rec = refresh_locate(p, frame.body.finder)
       if rec then
@@ -713,6 +785,15 @@ function Panel.event(event)
     else
       return true
     end
+  elseif event.name == ev.on_gui_selection_state_changed and action == "map_policy" then
+    local options = frame.body.admin.options
+    local policy = Personal.policy(el.selected_index)
+    if options.tags.page == true and el == options.access.map_policy and policy
+      and policy ~= (pref.policy or "custom") then
+      pref.policy = policy
+      display_changed(p.force, "policy")
+    end
+    return true
   elseif event.name == ev.on_gui_selection_state_changed and action == "preset" then
     pref.preset = Display.names[el.selected_index] or "Server settings"
   else
