@@ -43,10 +43,14 @@ function Personal.mode(viewer, rec)
   if view.excluded[rec.source] then return end
   if rec.kind == "bug" then
     if view.minimum and (rec.count or 1) < view.minimum then return end
-    if (rec.biters or rec.spitters or rec.other)
+    if
+      (rec.biters or rec.spitters or rec.other)
       and not (rec.biters and not view.biters)
       and not (rec.spitters and not view.spitters)
-      and not (rec.other and not view.other) then return end
+      and not (rec.other and not view.other)
+    then
+      return
+    end
   elseif (rec.kind == "nest" and view.nests) or (rec.kind == "turret" and view.worms) then
     return
   end
@@ -77,7 +81,8 @@ local function index(items, value)
 end
 
 local function menu(grid, add, name, items, hint)
-  grid.add { type = "label", caption = L(name), tooltip = hint }.style.horizontally_stretchable = true
+  grid.add { type = "label", caption = L(name), tooltip = hint }.style.horizontally_stretchable =
+    true
   local box = add(grid, name, { type = "drop-down", items = items, tooltip = hint })
   box.style.width = 248
 end
@@ -93,35 +98,53 @@ function Personal.build(overview, options, add)
   local button = add(overview, "my_filters", { type = "button", tooltip = L("filters-help") })
   button.style.horizontally_stretchable = true
   button.style.top_margin = 4
-  local box = overview.add { type = "flow", name = "filters", direction = "vertical", visible = false }
+  local box =
+    overview.add { type = "flow", name = "filters", direction = "vertical", visible = false }
   box.style.horizontally_stretchable = true
   box.style.vertical_spacing = 7
   box.add { type = "label", caption = L("filter-heading"), style = "heading_2_label" }
   local controls = grid(box, "controls")
   local labels, sizes, access = {}, {}, {}
-  for i, level in ipairs(levels) do labels[i] = L("view-" .. level) end
-  for i, size in ipairs(minimums) do sizes[i] = i == 1 and L("any-size") or (size .. "+") end
-  for i, policy in ipairs(policies) do access[i] = L("policy-" .. policy) end
+  for i, level in ipairs(levels) do
+    labels[i] = L("view-" .. level)
+  end
+  for i, size in ipairs(minimums) do
+    sizes[i] = i == 1 and L("any-size") or (size .. "+")
+  end
+  for i, policy in ipairs(policies) do
+    access[i] = L("policy-" .. policy)
+  end
   menu(controls, add, "mine_level", labels, L("view-hint"))
   menu(controls, add, "mine_minimum", sizes, L("size-hint"))
   menu(controls, add, "mine_source", {}, L("source-hint"))
   add(box, "mine_include", {
-    type = "checkbox", caption = L("mine_include"), state = true, tooltip = L("source-hint"),
+    type = "checkbox",
+    caption = L("mine_include"),
+    state = true,
+    tooltip = L("source-hint"),
   })
   box.add { type = "line" }
   box.add {
-    type = "label", caption = L("filter-types"), style = "semibold_label", tooltip = L("mixed-hint"),
+    type = "label",
+    caption = L("filter-types"),
+    style = "semibold_label",
+    tooltip = L("mixed-hint"),
   }
   local types = box.add { type = "table", name = "types", column_count = 3 }
   types.style.horizontal_spacing = 16
   for _, category in ipairs(Rules.categories) do
     add(types, "mine_" .. category, {
-      type = "checkbox", caption = L("view-" .. category), state = true, tooltip = L("mixed-hint"),
+      type = "checkbox",
+      caption = L("view-" .. category),
+      state = true,
+      tooltip = L("mixed-hint"),
     })
   end
   box.add { type = "line" }
   local reset = add(box, "mine_reset", {
-    type = "button", caption = L("mine_reset"), tooltip = L("reset-filters-hint"),
+    type = "button",
+    caption = L("mine_reset"),
+    tooltip = L("reset-filters-hint"),
   })
   reset.style.horizontally_stretchable = true
   local policy = grid(options, "access")
@@ -139,7 +162,9 @@ function Personal.refresh(p, overview, pref, sources, choices, selected)
   local title = L("filters-title", L("view-" .. level))
   if count > 0 then title = L("filters-active", title, count) end
   if locked then box.visible = false end
-  overview.my_filters.caption = locked and L("view-locked") or box.visible and L("map-back") or title
+  overview.my_filters.caption = locked and L("view-locked")
+    or box.visible and L("map-back")
+    or title
   local hint = locked and "filters-locked" or box.visible and "saved-hint" or "filters-help"
   overview.my_filters.tooltip = L(hint)
   overview.my_filters.toggled = box.visible

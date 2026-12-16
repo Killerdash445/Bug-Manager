@@ -56,7 +56,6 @@ local function draw(force, surface, position, second_line)
   }
 end
 
--- Factorio treats an empty player list as unrestricted.
 local function show(object, players, unrestricted)
   object.players = players
   object.visible = unrestricted or #players > 0
@@ -122,7 +121,13 @@ function Markers.init(upgrading)
   local retained = upgrading and {}
   for key, rec in pairs(storage.tags or {}) do
     if rec.tag and rec.tag.valid then rec.tag.destroy() end
-    if rec.tag or not rec.marker or not rec.marker.valid or not rec.force or not rec.force.valid then
+    if
+      rec.tag
+      or not rec.marker
+      or not rec.marker.valid
+      or not rec.force
+      or not rec.force.valid
+    then
       Markers.destroy(rec)
       storage.tags[key] = nil
     else
@@ -160,8 +165,12 @@ function Markers.set_label(rec, icon, label, identity, breakdown)
     if rec.detail.valid then rec.detail.destroy() end
     rec.detail, rec.breakdown = nil, nil
   end
-  if not refresh and rec.prefix == prefix and rec.colour == colour
-    and Text.same(rec.label, label) then
+  if
+    not refresh
+    and rec.prefix == prefix
+    and rec.colour == colour
+    and Text.same(rec.label, label)
+  then
     return
   end
   local text = "[img=entity/" .. icon .. "]"
@@ -178,8 +187,6 @@ function Markers.set_label(rec, icon, label, identity, breakdown)
   end
 end
 
--- The chart and minimap share a rendering. Stagger nearby labels without
--- moving the group anchor or measuring a particular player's zoom.
 local function below_anchor(pass, m, was_below)
   pass.label_rows = pass.label_rows or {}
   local rows = pass.label_rows[m.bucket] or {}
@@ -236,8 +243,14 @@ function Markers.update(pass, key, m, force, entity, label, identity, breakdown)
     rec.marker.vertical_alignment = "bottom"
     rec.readable = true
   end
-  if rec.count ~= m.count or rec.biters ~= m.biters or rec.spitters ~= m.spitters
-    or rec.other ~= m.other or rec.show_count ~= m.style.count or rec.preset ~= m.style.preset then
+  if
+    rec.count ~= m.count
+    or rec.biters ~= m.biters
+    or rec.spitters ~= m.spitters
+    or rec.other ~= m.other
+    or rec.show_count ~= m.style.count
+    or rec.preset ~= m.style.preset
+  then
     local viewers = storage.marker_audiences[force.index]
     rec.dirty = viewers and #viewers.custom > 0
   end

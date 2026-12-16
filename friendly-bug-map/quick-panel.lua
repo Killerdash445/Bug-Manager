@@ -21,7 +21,6 @@ local function add(parent, action, spec)
   return parent.add(spec)
 end
 
--- Preserve the selected group when movement changes the sort order.
 local function choices(menu, keys, labels, signatures)
   signatures = signatures or labels
   local saved = menu.tags
@@ -67,7 +66,8 @@ local function refresh_locate(p, body, allowed)
     local pos = record.position
     local detail = record.breakdown or record.label
     local coordinates = L("position", math.floor(pos.x), math.floor(pos.y))
-    body.selection.caption = detail and detail ~= "" and L("pair", coordinates, detail) or coordinates
+    body.selection.caption = detail and detail ~= "" and L("pair", coordinates, detail)
+      or coordinates
     return record
   end
 end
@@ -140,7 +140,6 @@ local function filtering(p, overview)
   return overview.filters.visible and Display.preferences(p.force).policy ~= "locked"
 end
 
--- Only build group lists for teams and surfaces with an open finder.
 local function panel_views(players)
   local teams, count_markers = {}, false
   for _, p in pairs(players) do
@@ -226,7 +225,8 @@ local function refresh_options(options, force, pref, sources, style)
     style.cap,
     #labels > 0 and Text.join(labels, " + ") or L("no-labels")
   )
-  options.example.caption = L("example-" .. (pref.preset == "Server settings" and "server" or pref.preset))
+  options.example.caption =
+    L("example-" .. (pref.preset == "Server settings" and "server" or pref.preset))
   if #sources == 0 then
     choices(options.source, { "" }, { L("no-active-sources") })
   else
@@ -250,18 +250,36 @@ local function select_page(admin, page, force)
   if options.tags.page == page then return end
   options.tags = { page = page }
   for _, name in ipairs({
-    "show", "nests", "preset_title", "preset", "settings", "example", "limits", "separator",
-    "access", "load_info",
+    "show",
+    "nests",
+    "preset_title",
+    "preset",
+    "settings",
+    "example",
+    "limits",
+    "separator",
+    "access",
+    "load_info",
   }) do
     options[name].visible = page == true
   end
-  for _, name in ipairs({ "source_title", "source", "include", "alias_title", "alias_row", "identity" }) do
+  for _, name in ipairs({
+    "source_title",
+    "source",
+    "include",
+    "alias_title",
+    "alias_row",
+    "identity",
+  }) do
     options[name].visible = page == "sources"
   end
 end
 
 local function refresh(p, frame, teams)
-  if not frame.body or not frame.body.traitor_notice then frame.destroy() return end
+  if not frame.body or not frame.body.traitor_notice then
+    frame.destroy()
+    return
+  end
   local b = frame.body
   local team = (teams or panel_views({ p }))[p.force.index]
   local pref = Display.preferences(p.force)
@@ -279,7 +297,8 @@ local function refresh(p, frame, teams)
   b.traitor_notice.caption = reason or ""
   tools.visible, tools.traitor.visible = allowed, allowed
   if allowed then
-    local hint = L(p.controller_type == defines.controllers.remote and "traitor-remote-hint" or "traitor-hint")
+    local hint =
+      L(p.controller_type == defines.controllers.remote and "traitor-remote-hint" or "traitor-hint")
     tools.instructions.visible = not page and not editing
     tools.traitor_scope.visible = tools.instructions.visible
     tools.instructions.caption = hint
@@ -431,8 +450,13 @@ local function open(p, show_filters)
   local frame = p.gui.screen.add { type = "frame", name = window, direction = "vertical" }
   local title = frame.add { type = "flow", name = "header" }
   title.drag_target = frame
-  title.add { type = "label", name = "heading", caption = L("title"), style = "frame_title" }.drag_target =
-    frame
+  local heading = title.add {
+    type = "label",
+    name = "heading",
+    caption = L("title"),
+    style = "frame_title",
+  }
+  heading.drag_target = frame
   local spacer = title.add { type = "empty-widget", style = "draggable_space_header" }
   spacer.style.horizontally_stretchable = true
   spacer.drag_target = frame
@@ -450,7 +474,8 @@ local function open(p, show_filters)
   }
   local tools = section(b, "tools")
   stretch(add(tools, "traitor", { type = "button", caption = L("traitor-pick") }))
-  tools.add { type = "label", name = "traitor_scope", style = "semibold_label" }.style.single_line = false
+  tools.add { type = "label", name = "traitor_scope", style = "semibold_label" }.style.single_line =
+    false
   tools.add { type = "label", name = "instructions" }.style.single_line = false
   b.add { type = "label", name = "traitor_notice" }.style.single_line = false
 
@@ -463,7 +488,8 @@ local function open(p, show_filters)
     { "sources", "sources", L("sources-tab-help") },
     { "config", "sharing-rules", L("rules-tab-help") },
   }) do
-    local button = stretch(add(bar, tab[1], { type = "button", caption = L(tab[2]), tooltip = tab[3] }))
+    local button =
+      stretch(add(bar, tab[1], { type = "button", caption = L(tab[2]), tooltip = tab[3] }))
     button.style.minimal_width = 56
   end
   local overview = section(b, "overview")
@@ -494,17 +520,26 @@ local function open(p, show_filters)
   actions.style.top_margin = 4
   actions.style.vertical_align = "center"
   local groups = stretch(add(actions, "group_list", {
-    type = "list-box", items = {}, tooltip = L("group-help"),
+    type = "list-box",
+    items = {},
+    tooltip = L("group-help"),
   }))
   groups.style.minimal_width = 80
   groups.style.horizontally_squashable = true
   add(actions, "locate", { type = "button", caption = L("locate"), tooltip = L("locate-help") })
-  local selection = finder.add { type = "label", name = "selection", style = "semibold_caption_label" }
+  local selection =
+    finder.add { type = "label", name = "selection", style = "semibold_caption_label" }
   selection.style.single_line = false
   selection.style.top_margin = 4
 
   local options = section(admin, "options")
-  options.add { type = "label", name = "scope", style = "heading_2_label", tooltip = scope }.style.single_line = false
+  local scope_label = options.add {
+    type = "label",
+    name = "scope",
+    style = "heading_2_label",
+    tooltip = scope,
+  }
+  scope_label.style.single_line = false
   options.add { type = "line" }
   add(
     options,
@@ -516,33 +551,61 @@ local function open(p, show_filters)
     "nests",
     { type = "checkbox", caption = L("show-nests"), state = true, tooltip = L("nests-hint") }
   )
-  options.add { type = "label", name = "preset_title", caption = L("preset"), style = "semibold_label" }.style.top_margin = 8
+  options.add {
+    type = "label",
+    name = "preset_title",
+    caption = L("preset"),
+    style = "semibold_label",
+  }.style.top_margin =
+    8
   stretch(add(options, "preset", {
     type = "drop-down",
     tooltip = L("preset-help"),
-    items = { L("preset-server"), L("preset-minimal"), L("preset-balanced"), L("preset-detailed"), L("individual") },
+    items = {
+      L("preset-server"),
+      L("preset-minimal"),
+      L("preset-balanced"),
+      L("preset-detailed"),
+      L("individual"),
+    },
   }))
   options.add { type = "label", name = "settings" }.style.single_line = false
-  options.add { type = "label", name = "example", style = "semibold_label" }.style.single_line = false
+  options.add { type = "label", name = "example", style = "semibold_label" }.style.single_line =
+    false
   options.add { type = "line", name = "separator" }.style.top_margin = 6
   Personal.build(overview, options, add)
   if show_filters then overview.filters.visible = true end
   StyleEditor.add_limits(options)
-  options.add { type = "label", name = "source_title", caption = L("source-team"), style = "semibold_label" }
-  stretch(add(options, "source", { type = "drop-down", items = {}, tooltip = L("sources-tab-help") }))
+  options.add {
+    type = "label",
+    name = "source_title",
+    caption = L("source-team"),
+    style = "semibold_label",
+  }
+  stretch(
+    add(options, "source", { type = "drop-down", items = {}, tooltip = L("sources-tab-help") })
+  )
   add(
     options,
     "include",
     { type = "checkbox", caption = L("include-source"), state = true, tooltip = L("include-help") }
   )
-  options.add { type = "label", name = "alias_title", caption = L("alias"), style = "semibold_label" }.style.top_margin = 8
+  local alias_title = options.add {
+    type = "label",
+    name = "alias_title",
+    caption = L("alias"),
+    style = "semibold_label",
+  }
+  alias_title.style.top_margin = 8
   local alias_row = stretch(options.add { type = "flow", name = "alias_row" })
   local alias = stretch(
     alias_row.add { type = "textfield", name = "alias_field", text = "", tooltip = L("alias-hint") }
   )
   alias.style.minimal_width = 70
   add(alias_row, "apply_alias", {
-    type = "button", caption = L("apply-name"), tooltip = L("alias-hint"),
+    type = "button",
+    caption = L("apply-name"),
+    tooltip = L("alias-hint"),
   })
   StyleEditor.add_identity(options)
   options.identity.style.top_margin = 8
@@ -615,7 +678,10 @@ function Panel.sync(p, scroll_to_top)
   p.set_shortcut_available("fbm-bug-tracker", true)
   sync_map_button(p)
   local frame = p.gui.screen[window]
-  if frame and (not frame.body or not frame.body.traitor_notice) then frame.destroy() return end
+  if frame and (not frame.body or not frame.body.traitor_notice) then
+    frame.destroy()
+    return
+  end
   if frame then
     fit(p, frame)
     refresh(p, frame)
@@ -628,7 +694,6 @@ function Panel.init(replace_old_panels)
   storage.quick_help = storage.quick_help or {}
   storage.expanded_team_settings = storage.expanded_team_settings or {}
   for _, p in pairs(game.players) do
-    -- Older releases used Factorio's shared mod toolbar. Leave its other buttons alone.
     local top = p.gui.top
     local old_map = top[map_button]
     if old_map and old_map.get_mod() == script.mod_name then old_map.destroy() end
@@ -637,9 +702,7 @@ function Panel.init(replace_old_panels)
     local old_button = flow and flow.fbm_quick_button
     if old_button and old_button.get_mod() == script.mod_name then old_button.destroy() end
     local frame = p.gui.screen[window]
-    if frame and replace_old_panels then
-      frame.destroy()
-    end
+    if frame and replace_old_panels then frame.destroy() end
     Panel.sync(p)
   end
 end
@@ -788,8 +851,12 @@ function Panel.event(event)
   elseif event.name == ev.on_gui_selection_state_changed and action == "map_policy" then
     local options = frame.body.admin.options
     local policy = Personal.policy(el.selected_index)
-    if options.tags.page == true and el == options.access.map_policy and policy
-      and policy ~= (pref.policy or "custom") then
+    if
+      options.tags.page == true
+      and el == options.access.map_policy
+      and policy
+      and policy ~= (pref.policy or "custom")
+    then
       pref.policy = policy
       display_changed(p.force, "policy")
     end

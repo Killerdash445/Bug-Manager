@@ -58,7 +58,10 @@ function RuleEditor.fit(p)
   box.style.maximal_height = available
   local inner = width - 48
   if f.error then
-    if not f.navigation then close(p) return end
+    if not f.navigation then
+      close(p)
+      return
+    end
     box.style.minimal_height = math.min(300, available)
     local column = math.floor((inner - 12) / 2)
     for _, field in ipairs({
@@ -77,7 +80,12 @@ function RuleEditor.fit(p)
     box.surface_summary.style.maximal_width = inner
     box.traitor.direction_hint.style.maximal_width = inner
     box.traitor.settings.destination.style.width = column
-    for _, label in ipairs({ box.filters_hint, box.surfaces_hint, box.output_hint, box.traitor.info }) do
+    for _, label in ipairs({
+      box.filters_hint,
+      box.surfaces_hint,
+      box.output_hint,
+      box.traitor.info,
+    }) do
       label.style.maximal_width = inner
     end
     for _, key in ipairs({ "forward", "reverse" }) do
@@ -104,13 +112,11 @@ function RuleEditor.list(p)
   }
   local bar = stretch(pane.add { type = "flow", name = "summary" })
   bar.style.vertical_align = "center"
-  stretch(
-    bar.add {
-      type = "label",
-      style = "heading_2_label",
-      caption = storage.enabled and L("processing-enabled") or L("processing-stopped"),
-    }
-  )
+  stretch(bar.add {
+    type = "label",
+    style = "heading_2_label",
+    caption = storage.enabled and L("processing-enabled") or L("processing-stopped"),
+  })
   stretch(bar.add { type = "empty-widget" })
   button(bar, L("marker-settings"), "marker_settings")
   local hint = pane.add { type = "label", caption = L("rules-scope") }
@@ -123,9 +129,12 @@ function RuleEditor.list(p)
     pane.add { type = "label", caption = storage.notice }.style.single_line = false
   end
   for i, r in ipairs(storage.rules) do
-    local block = stretch(
-      pane.add { type = "frame", direction = "vertical", style = "inside_shallow_frame_with_padding" }
-    )
+    local block = pane.add {
+      type = "frame",
+      direction = "vertical",
+      style = "inside_shallow_frame_with_padding",
+    }
+    stretch(block)
     local header = stretch(block.add { type = "flow", name = "header" })
     stretch(
       header.add { type = "label", name = "rule_name", caption = r.name, style = "heading_2_label" }
@@ -150,13 +159,24 @@ function RuleEditor.list(p)
     for _, key in ipairs({ "marker", "discover", "refresh" }) do
       if r[key] then outputs[#outputs + 1] = L("output-" .. key) end
     end
-    block.add { type = "label", caption = #outputs > 0 and L("outputs", Text.join(outputs, "  ·  ")) or L("no-output") }
+    block.add {
+      type = "label",
+      caption = #outputs > 0 and L("outputs", Text.join(outputs, "  ·  ")) or L("no-output"),
+    }
     if r.traitor then
       local g = r.traitor
-      local actors = g.forward and (g.reverse and r.receiver .. " + " .. r.source or r.receiver) or r.source
-      local note = block.add { type = "label", caption = L("traitor-summary", actors, g.destination,
-        g.admins and L("traitor-admins") or L("all-members"),
-        g.remote and L("traitor-both-views") or L("traitor-nearby")) }
+      local actors = g.forward and (g.reverse and r.receiver .. " + " .. r.source or r.receiver)
+        or r.source
+      local note = block.add {
+        type = "label",
+        caption = L(
+          "traitor-summary",
+          actors,
+          g.destination,
+          g.admins and L("traitor-admins") or L("all-members"),
+          g.remote and L("traitor-both-views") or L("traitor-nearby")
+        ),
+      }
       note.style.single_line = false
       note.style.horizontally_squashable = true
     end
@@ -269,33 +289,66 @@ end
 local function grant_controls(box, grant)
   local section = stretch(box.add { type = "flow", name = "traitor", direction = "vertical" })
   section.add { type = "label", caption = L("traitor-heading"), style = "heading_2_label" }
-  section.add { type = "label", name = "info", caption = L("traitor-info") }.style.single_line = false
+  section.add { type = "label", name = "info", caption = L("traitor-info") }.style.single_line =
+    false
   section.style.vertical_spacing = 6
   grant = grant or {}
   for _, key in ipairs({ "forward", "reverse" }) do
-    section.add { type = "checkbox", name = key, state = grant[key] or false,
-      tags = { fbm_field = "preview" }, tooltip = L("traitor-rule-help") }
+    section.add {
+      type = "checkbox",
+      name = key,
+      state = grant[key] or false,
+      tags = { fbm_field = "preview" },
+      tooltip = L("traitor-rule-help"),
+    }
   end
   local grid = table_section(section, "settings")
   grid.add { type = "label", caption = L("traitor-destination"), tooltip = L("destination-help") }
-  grid.add { type = "drop-down", name = "destination", items = { L("traitor-new"), L("traitor-enemy") },
+  grid.add {
+    type = "drop-down",
+    name = "destination",
+    items = { L("traitor-new"), L("traitor-enemy") },
     tooltip = L("destination-help"),
-    selected_index = grant.destination == "enemy" and 2 or 1 }
+    selected_index = grant.destination == "enemy" and 2 or 1,
+  }
   local defaults = { range = 16, cooldown = 5, limit = 10 }
   for _, key in ipairs({ "range", "limit", "cooldown" }) do
     grid.add { type = "label", caption = L("traitor-" .. key .. "-field") }
-    grid.add { type = "textfield", name = key, numeric = true,
-      text = tostring(grant[key] or defaults[key]) }.style.width = 78
+    grid.add {
+      type = "textfield",
+      name = key,
+      numeric = true,
+      text = tostring(grant[key] or defaults[key]),
+    }.style.width =
+      78
   end
   grid.add {
-    type = "checkbox", name = "admins", state = grant.admins or false,
-    caption = L("traitor-admins"), tooltip = L("traitor-admin-help"),
+    type = "checkbox",
+    name = "admins",
+    state = grant.admins or false,
+    caption = L("traitor-admins"),
+    tooltip = L("traitor-admin-help"),
   }
-  grid.add { type = "checkbox", name = "others", state = grant.others or false,
-    caption = L("traitor-others"), tooltip = L("traitor-others-help") }
-  grid.add { type = "checkbox", name = "remote", state = grant.remote == true,
-    caption = L("traitor-remote"), tooltip = L("traitor-remote-help") }
-  section.add { type = "label", name = "direction_hint", caption = L("traitor-rule-help") }.style.single_line = false
+  grid.add {
+    type = "checkbox",
+    name = "others",
+    state = grant.others or false,
+    caption = L("traitor-others"),
+    tooltip = L("traitor-others-help"),
+  }
+  grid.add {
+    type = "checkbox",
+    name = "remote",
+    state = grant.remote == true,
+    caption = L("traitor-remote"),
+    tooltip = L("traitor-remote-help"),
+  }
+  local hint = section.add {
+    type = "label",
+    name = "direction_hint",
+    caption = L("traitor-rule-help"),
+  }
+  hint.style.single_line = false
 end
 
 local function preview(frame, names)
@@ -342,8 +395,17 @@ end
 
 local function select_page(frame, page)
   local box = frame.body
-  for _, tab in pairs(frame.navigation.children) do tab.toggled = tab.name == page end
-  for _, name in ipairs({ "identity", "fields", "outputs", "output_hint", "teams_title", "outputs_title" }) do
+  for _, tab in pairs(frame.navigation.children) do
+    tab.toggled = tab.name == page
+  end
+  for _, name in ipairs({
+    "identity",
+    "fields",
+    "outputs",
+    "output_hint",
+    "teams_title",
+    "outputs_title",
+  }) do
     box[name].visible = page == "sharing"
   end
   box.traitor.visible = page == "traitor"
@@ -367,7 +429,9 @@ function RuleEditor.field_event(event)
   local frame = p.gui.screen[root]
   local box = frame.body
   if el.tags.fbm_field == "preview" then
-    if el == box.fields.field_source or el == box.fields.field_receiver then update_grant(box, d.names, true) end
+    if el == box.fields.field_source or el == box.fields.field_receiver then
+      update_grant(box, d.names, true)
+    end
     preview(frame, d.names)
     return
   end
@@ -401,7 +465,10 @@ local function edit(p, r, i)
   tabs.style.horizontal_spacing = 2
   for _, key in ipairs({ "sharing", "traitor", "filters", "surfaces" }) do
     local tab = stretch(tabs.add {
-      type = "button", name = key, caption = L("tab-" .. key), tags = { fbm = "page" },
+      type = "button",
+      name = key,
+      caption = L("tab-" .. key),
+      tags = { fbm = "page" },
       tooltip = L("tab-help-" .. key),
     })
     tab.style.minimal_width = 56
@@ -414,7 +481,8 @@ local function edit(p, r, i)
     horizontal_scroll_policy = "never",
   }
   local function heading(name)
-    local title = box.add { type = "label", name = name, caption = L(name), style = "heading_2_label" }
+    local title =
+      box.add { type = "label", name = name, caption = L(name), style = "heading_2_label" }
     title.style.top_margin = 6
   end
   local function hint(name)
@@ -533,7 +601,8 @@ local function edit(p, r, i)
       },
     }
   end
-  local surface_summary = box.add { type = "label", name = "surface_summary", style = "semibold_caption_label" }
+  local surface_summary =
+    box.add { type = "label", name = "surface_summary", style = "semibold_caption_label" }
   surface_summary.style.single_line = false
   surface_summary.style.top_margin = 6
   show_filters(box)
@@ -590,7 +659,11 @@ local function read_rule(box, d)
   local r = Rules.new()
   for k, default in pairs(r) do
     local name = "field_" .. k
-    local f = box.fields[name] or box.identity[name] or box.outputs[name] or box.filters[name] or box.surfaces[name]
+    local f = box.fields[name]
+      or box.identity[name]
+      or box.outputs[name]
+      or box.filters[name]
+      or box.surfaces[name]
     if not f.enabled and f.tags.custom ~= nil then
       r[k] = f.tags.custom
     elseif type(default) == "boolean" then
@@ -606,28 +679,51 @@ local function read_rule(box, d)
   if not r.source or not r.receiver then return nil, L("need-teams") end
   local section = box.traitor
   if section.forward.state or section.reverse.state then
-    if r.source == r.receiver or (section.reverse.state and not r.two)
-      or not game.forces[r.source] or not game.forces[r.receiver]
-      or not (r.marker or r.discover or r.refresh) then
+    if
+      r.source == r.receiver
+      or (section.reverse.state and not r.two)
+      or not game.forces[r.source]
+      or not game.forces[r.receiver]
+      or not (r.marker or r.discover or r.refresh)
+    then
       return nil, L("traitor-invalid"), "sharing"
     end
     local grid = section.settings
     local range, cooldown = tonumber(grid.range.text), tonumber(grid.cooldown.text)
     local limit = tonumber(grid.limit.text)
-    if not limit or limit % 1 ~= 0 or limit < 1 or limit > 50 then return nil, L("traitor-limit-error"), "traitor" end
-    if not range or range % 1 ~= 0 or range < 1 or range > 128
-      or not cooldown or cooldown % 1 ~= 0 or cooldown < 0 or cooldown > 3600 then
+    if not limit or limit % 1 ~= 0 or limit < 1 or limit > 50 then
+      return nil, L("traitor-limit-error"), "traitor"
+    end
+    if
+      not range
+      or range % 1 ~= 0
+      or range < 1
+      or range > 128
+      or not cooldown
+      or cooldown % 1 ~= 0
+      or cooldown < 0
+      or cooldown > 3600
+    then
       return nil, L("traitor-limits"), "traitor"
     end
     local destination = grid.destination.selected_index == 2 and "enemy" or "traitor"
-    local reason = section.forward.state and Traitor.destination_error(game.forces[r.receiver], r.source, destination)
+    local reason = section.forward.state
+      and Traitor.destination_error(game.forces[r.receiver], r.source, destination)
     if not reason and section.reverse.state then
       reason = Traitor.destination_error(game.forces[r.source], r.receiver, destination)
     end
     if reason then return nil, reason, "traitor" end
-    r.traitor = { forward = section.forward.state, reverse = section.reverse.state,
-      destination = destination, admins = grid.admins.state, others = grid.others.state,
-      range = range, cooldown = cooldown, limit = limit, remote = grid.remote.state }
+    r.traitor = {
+      forward = section.forward.state,
+      reverse = section.reverse.state,
+      destination = destination,
+      admins = grid.admins.state,
+      others = grid.others.state,
+      range = range,
+      cooldown = cooldown,
+      limit = limit,
+      remote = grid.remote.state,
+    }
   end
   if #r.name < 1 or #r.name > 80 then return nil, L("invalid-name") end
   r.radius = tonumber(r.radius)

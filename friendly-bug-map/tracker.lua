@@ -5,8 +5,6 @@ local Display = require("display")
 
 local Tracker = {}
 
--- Active entities form an insertion-ordered linked list. Cursors and LuaObjects
--- are saved with the map, including a partly finished reconciliation sweep.
 local function routes_for(entity, known_id)
   if entity and entity.valid and (known_id or entity.unit_number) then
     return storage.routes_by_index[entity.force_index]
@@ -53,8 +51,6 @@ local function forget(id, n)
   storage.nodes[id] = nil
 end
 
--- A displayed count can describe several species. Reuse it only when the
--- receiving team retains the old entity filter on this surface.
 local function covers_filter(current, old)
   for _, category in ipairs(Rules.categories) do
     if old[category] and not current[category] then return false end
@@ -194,7 +190,6 @@ local function scan_tick(budget)
   end
 end
 
--- Jobs accumulate by union. Each receiver and action can skip its last rectangle.
 local function queue_chunks(p, rectangles, force, surface, pos, radius, action)
   if radius < 0 then return end
   local left, right = math.floor((pos.x - radius) / 32), math.floor((pos.x + radius) / 32)
@@ -235,7 +230,6 @@ end
 
 local function outputs_for(routes, e, recent, surface)
   local prototype = e.name
-  -- Reuse filters for mixed swarms within this tick and source/surface only.
   if recent.routes ~= routes or recent.surface ~= surface then
     recent.routes, recent.surface, recent.outputs = routes, surface, {}
   end
@@ -321,24 +315,42 @@ local function apply_marker(pass, key, m)
   local pref = Display.preferences(f)
   m.style.label_min = pref.label_min or 1
   local label, breakdown = Groups.label(m, pref.aliases[m.source] or m.source, m.style)
-  Markers.update(pass, key, m, f, e, label, pref.identities and pref.identities[m.source], breakdown)
+  Markers.update(
+    pass,
+    key,
+    m,
+    f,
+    e,
+    label,
+    pref.identities and pref.identities[m.source],
+    breakdown
+  )
 end
 
 function Tracker.relabel(force, source)
   local pref, style = Display.preferences(force), Display.style(force)
   for _, rec in pairs(storage.tags) do
-    if rec.force == force and (not source or source == rec.source) and rec.marker.valid and rec.species then
+    if
+      rec.force == force
+      and (not source or source == rec.source)
+      and rec.marker.valid
+      and rec.species
+    then
       local label, breakdown = Groups.label(rec, pref.aliases[rec.source] or rec.source, style)
-      Markers.set_label(rec, rec.icon, label, pref.identities and pref.identities[rec.source], breakdown)
+      Markers.set_label(
+        rec,
+        rec.icon,
+        label,
+        pref.identities and pref.identities[rec.source],
+        breakdown
+      )
     end
   end
 end
 
--- Restart marker sampling only. A chart pass already in progress must finish.
 function Tracker.display_changed(force)
   local hidden = storage.marker_stats and storage.marker_stats.hidden_by_bucket
   if hidden then
-    -- Cap counts are keyed by receiving force/surface. Other teams' completed counts still apply.
     for _, surface in pairs(game.surfaces) do
       hidden[force.index .. "/" .. surface.index] = nil
     end
@@ -350,8 +362,11 @@ function Tracker.display_changed(force)
       storage.tags[key] = nil
     elseif
       rec.force == force
-      and (not rec.source or not Display.allows(pref, rec.source, rec.kind)
-        or (rec.kind == "bug" and (rec.count or 1) < (pref.icon_min or 1)))
+      and (
+        not rec.source
+        or not Display.allows(pref, rec.source, rec.kind)
+        or (rec.kind == "bug" and (rec.count or 1) < (pref.icon_min or 1))
+      )
     then
       Markers.destroy(rec)
       storage.tags[key] = nil

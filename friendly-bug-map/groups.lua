@@ -1,7 +1,5 @@
 local Text = require("ui-text")
 local L = Text.get
--- Each pass samples a finite population in registry order. The grid indexes
--- anchors, not members. Anchors in a partition are at least D tiles apart.
 local Rules = require("rules")
 local Display = require("display")
 
@@ -24,7 +22,6 @@ end
 
 local function nearest(p, part, e, pos, old)
   local r = p.radius
-  -- A small release margin retains membership through jitter at the edge.
   if old and p.groups[old] and distance(pos, p.groups[old].anchor) <= (r * 1.125) ^ 2 then
     return old
   end
@@ -92,7 +89,9 @@ function Groups.sample(p, e, f, recent, pos, output, id)
   if not last.charted then return end
   if not output.part then
     local entity_type = e.type
-    output.kind = entity_type == "unit" and "bug" or entity_type == "unit-spawner" and "nest" or "turret"
+    output.kind = entity_type == "unit" and "bug"
+      or entity_type == "unit-spawner" and "nest"
+      or "turret"
     output.bucket = index .. "/" .. recent.surface
     output.part = output.bucket .. "/" .. e.force_index .. "/" .. output.kind
   end
@@ -137,8 +136,11 @@ function Groups.sample(p, e, f, recent, pos, output, id)
       local name = recent.prototype
       family = Rules.family(name)
       if family == "other" then
-        if name:find("%f[%a]biter%f[%A]") then family = "biters"
-        elseif name:find("%f[%a]spitter%f[%A]") then family = "spitters" end
+        if name:find("%f[%a]biter%f[%A]") then
+          family = "biters"
+        elseif name:find("%f[%a]spitter%f[%A]") then
+          family = "spitters"
+        end
       end
       output.family = family
     end
@@ -163,7 +165,6 @@ function Groups.sample(p, e, f, recent, pos, output, id)
   end
 end
 
--- Worst selected group at the heap root. Maintain the top cap incrementally.
 local function worse(a, b)
   if a.reserved ~= b.reserved then return b.reserved == true end
   return a.count < b.count or (a.count == b.count and a.priority > b.priority)
@@ -200,7 +201,6 @@ function Groups.reserve(p, m)
   p.nest_heaps = p.nest_heaps or {}
   local heap = p.nest_heaps[m.bucket] or {}
   p.nest_heaps[m.bucket] = heap
-  -- Every entry in this heap is a nest. Compare candidates on equal terms.
   m.reserved = true
   local removed = keep_best(heap, m.style.reserve, m)
   if removed then removed.reserved = nil end
@@ -213,7 +213,11 @@ function Groups.rank(p, m)
   p.heaps[m.bucket] = heap
   local removed = keep_best(heap, m.style.cap, m)
   if removed then
-    if m.group then p.hidden_groups = p.hidden_groups + 1 else p.hidden_individuals = p.hidden_individuals + 1 end
+    if m.group then
+      p.hidden_groups = p.hidden_groups + 1
+    else
+      p.hidden_individuals = p.hidden_individuals + 1
+    end
     p.hidden_by_bucket[m.bucket] = (p.hidden_by_bucket[m.bucket] or 0) + 1
     if removed == m then return end
     p.wanted[removed.key] = nil
@@ -224,7 +228,11 @@ end
 function Groups.represent(p, v)
   if v.group == false then
     if p.wanted[v.key] then
-      if v.entity.valid then p.order[#p.order + 1] = v.key else v.entity = nil end
+      if v.entity.valid then
+        p.order[#p.order + 1] = v.key
+      else
+        v.entity = nil
+      end
     end
     return
   end
@@ -244,7 +252,9 @@ local function breakdown(m)
   local best = {}
   for name, count in pairs(m.types) do
     local i = 1
-    while best[i] and (count < m.types[best[i]] or (count == m.types[best[i]] and name > best[i])) do
+    while
+      best[i] and (count < m.types[best[i]] or (count == m.types[best[i]] and name > best[i]))
+    do
       i = i + 1
     end
     if i <= 3 then
@@ -287,12 +297,11 @@ function Groups.label(m, source_name, style)
   end
   if style.kind then
     local prototype = prototypes.entity[m.species]
-    parts[#parts + 1] = m.species == "Mixed" and L("mixed") or (prototype and prototype.localised_name or m.species)
+    parts[#parts + 1] = m.species == "Mixed" and L("mixed")
+      or (prototype and prototype.localised_name or m.species)
   end
   local detail = Text.join(parts, " · ")
-  if style.team then
-    return detail ~= "" and L("map-label", source_name, detail) or source_name
-  end
+  if style.team then return detail ~= "" and L("map-label", source_name, detail) or source_name end
   return detail
 end
 

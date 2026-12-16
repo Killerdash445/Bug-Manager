@@ -45,8 +45,6 @@ local function migrate(old_version)
     storage.grouped_detail_layout = true
   end
   if old_version == "1.0.0" then
-    -- Factorio can adopt a new prototype default for values left at default.
-    -- Recover the effective settings recorded in the old save first.
     local saved = storage.approved_settings or {}
     local cap, team = saved["fbm-cap"], saved["fbm-team"]
     if cap ~= nil then settings.global["fbm-cap"] = { value = cap } end
@@ -58,7 +56,6 @@ script.on_configuration_changed(function(event)
   local change = event.mod_changes and event.mod_changes[script.mod_name]
   local upgrading = change and change.old_version and change.old_version ~= change.new_version
   Traitor.init()
-  -- Restoring 1.0.0 settings can synchronously trigger a tracking reset.
   Markers.init(upgrading)
   if upgrading then migrate(change.old_version) end
   remember_settings()
@@ -98,7 +95,6 @@ script.on_event({
   ev.on_surface_cleared,
 }, RuleEditor.changed)
 script.on_event(ev.on_forces_merging, function(e)
-  -- Retire the source team's overlays before the force merge.
   for key, m in pairs(storage.tags) do
     if m.force == e.source then
       Markers.destroy(m)
@@ -116,7 +112,9 @@ script.on_event(ev.on_forces_merged, function(e)
     return name == e.source_name or name == e.destination.name
   end
   for _, r in ipairs(storage.rules) do
-    if r.traitor and (affected(r.source) or affected(r.receiver) or affected(r.traitor.destination)) then
+    if
+      r.traitor and (affected(r.source) or affected(r.receiver) or affected(r.traitor.destination))
+    then
       r.traitor = nil
     end
     if r.source == e.source_name then r.source = e.destination.name end
@@ -264,15 +262,20 @@ end)
 
 script.on_event({ ev.on_player_selected_area, ev.on_player_alt_selected_area }, Traitor.selected)
 script.on_event(ev.on_player_cursor_stack_changed, Traitor.cursor_changed)
-script.on_event(ev.on_player_died, function(e) Traitor.cancel(game.get_player(e.player_index)) end)
+script.on_event(ev.on_player_died, function(e)
+  Traitor.cancel(game.get_player(e.player_index))
+end)
 
 script.on_event(ev.on_lua_shortcut, function(e)
   if e.prototype_name == "fbm-bug-tracker" then Panel.toggle(game.get_player(e.player_index)) end
 end)
 
-script.on_event({ ev.on_gui_checked_state_changed, ev.on_gui_selection_state_changed, ev.on_gui_text_changed }, function(e)
-  if not Panel.event(e) then RuleEditor.field_event(e) end
-end)
+script.on_event(
+  { ev.on_gui_checked_state_changed, ev.on_gui_selection_state_changed, ev.on_gui_text_changed },
+  function(e)
+    if not Panel.event(e) then RuleEditor.field_event(e) end
+  end
+)
 script.on_nth_tick(60, Panel.refresh_open)
 script.on_event({
   ev.on_player_created,
@@ -285,10 +288,18 @@ script.on_event({
   ev.on_player_display_scale_changed,
 }, function(e)
   local p = game.get_player(e.player_index)
-  if e.name == ev.on_player_changed_force or e.name == ev.on_player_changed_surface
-    or e.name == ev.on_player_controller_changed then Traitor.cancel(p) end
-  if e.name == ev.on_player_created or e.name == ev.on_player_changed_force
-    or e.name == ev.on_player_joined_game then
+  if
+    e.name == ev.on_player_changed_force
+    or e.name == ev.on_player_changed_surface
+    or e.name == ev.on_player_controller_changed
+  then
+    Traitor.cancel(p)
+  end
+  if
+    e.name == ev.on_player_created
+    or e.name == ev.on_player_changed_force
+    or e.name == ev.on_player_joined_game
+  then
     if e.force and e.force.valid then Markers.refresh_audience(e.force) end
     Markers.refresh_audience(p.force)
   end
@@ -303,7 +314,11 @@ end)
 
 script.on_event("fbm-open-config", function(e)
   local p = game.get_player(e.player_index)
-  if p.admin then RuleEditor.list(p) else Panel.toggle(p) end
+  if p.admin then
+    RuleEditor.list(p)
+  else
+    Panel.toggle(p)
+  end
 end)
 
 script.on_event({ ev.on_player_demoted, ev.on_player_left_game }, function(e)
