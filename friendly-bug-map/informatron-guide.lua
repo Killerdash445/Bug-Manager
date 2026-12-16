@@ -13,6 +13,7 @@ local pages = {
     { "direction" },
     { "outputs", "markers", "discover", "refresh" },
     { "apply" },
+    { "orders", "give_order", "grant_orders", "order_limits" },
   },
   traitors = {
     "traitors",

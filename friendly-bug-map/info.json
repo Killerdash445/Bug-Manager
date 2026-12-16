@@ -2,10 +2,11 @@
   "name": "friendly-bug-map",
   "title": "Bug Manager",
   "author": "Killerdash117",
-  "version": "1.3.19",
+  "version": "1.4.0",
   "factorio_version": "2.1",
   "dependencies": [
-    "base >= 2.1.0",
+    "base >= 2.1.25",
+    "bug-api >= 1.0.0",
     "? space-age",
     "? informatron >= 0.5.0",
     "? ArmouredBiters-2_1-update",
@@ -19,5 +20,5 @@
     "? SpidertronPatrols",
     "? aai-vehicles-flame-tumbler"
   ],
-  "description": "Track friendly swarms, find groups and share terrain discoveries between teams. Each player controls their own map details. Admins can let teammates mark stuck bugs as traitors nearby or in remote view."
+  "description": "Track friendly swarms and share discoveries between teams. Customise your own map. Admins can grant temporary Move and Attack orders or let players mark stuck bugs as traitors. Requires Bug API."
 }

@@ -1,4 +1,14 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.4.0
+Date: 2026-12-16
+  Changes:
+    - Requires Bug API 1.0.0 or later and Factorio 2.1.25 or later in the 2.1 series. Install matching versions on the server and clients.
+    - Existing sharing rules and traitor permissions carry over. Temporary orders start disabled for every rule.
+  Features:
+    - Admins can grant Move and Attack separately, choose who may act and set the unit limit, distance, duration and shared cooldown.
+    - Open My map, choose a team and an order, click near a visible swarm, then click the destination and confirm.
+    - Move holds the destination. Attack targets nearby hostiles. Survivors attempt to return and are released when the job ends.
+---------------------------------------------------------------------------------------------------
 Version: 1.3.19
 Date: 2026-12-16
   Features:

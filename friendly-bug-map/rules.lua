@@ -103,11 +103,20 @@ function Rules.compile()
         f.platform, f.sandbox = r.platform, r.sandbox
         f.mode, f.surfaces = r.mode, names(r.surfaces)
       end
-      if r.traitor then
+      if r.traitor or r.orders then
         units = units or prototypes.get_entity_filtered { { filter = "type", type = "unit" } }
         f.units = {}
         for name, prototype in pairs(units) do
           if Rules.entity(f, prototype) then f.units[#f.units + 1] = name end
+        end
+        if r.orders then
+          f.recruits = {}
+          for _, name in ipairs(f.units) do
+            if Rules.family(name) ~= "other" or f.include[name] then
+              f.recruits[#f.recruits + 1] = name
+            end
+          end
+          table.sort(f.recruits)
         end
       end
       local function link(a, b)

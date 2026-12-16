@@ -7,6 +7,8 @@ local Panel = require("quick-panel")
 local Display = require("display")
 local Markers = require("markers")
 local Traitor = require("traitor")
+local Orders = require("swarm-orders")
+local Controls = require("order-controls")
 local options = require("options")
 
 local ev = defines.events
@@ -28,6 +30,7 @@ script.on_init(function()
   storage.grouped_detail_layout = true
   remember_settings()
   Traitor.init()
+  Controls.init()
   Markers.init()
   Tracker.reset()
   Panel.init()
@@ -56,6 +59,7 @@ script.on_configuration_changed(function(event)
   local change = event.mod_changes and event.mod_changes[script.mod_name]
   local upgrading = change and change.old_version and change.old_version ~= change.new_version
   Traitor.init()
+  Controls.init()
   Markers.init(upgrading)
   if upgrading then migrate(change.old_version) end
   remember_settings()
@@ -104,6 +108,7 @@ script.on_event(ev.on_forces_merging, function(e)
 end)
 
 script.on_event(ev.on_forces_merged, function(e)
+  Orders.merged(e)
   storage.marker_audiences[e.source_index] = nil
   Display.merged(e)
   Markers.refresh_audience(e.destination)
@@ -112,6 +117,7 @@ script.on_event(ev.on_forces_merged, function(e)
     return name == e.source_name or name == e.destination.name
   end
   for _, r in ipairs(storage.rules) do
+    if affected(r.source) or affected(r.receiver) then r.orders = nil end
     if
       r.traitor and (affected(r.source) or affected(r.receiver) or affected(r.traitor.destination))
     then
@@ -256,13 +262,21 @@ commands.add_command("bug-map", L("command-help"), function(e)
 end)
 
 script.on_event(ev.on_gui_click, function(e)
+  if Controls.click(e) then return end
   if Traitor.click(e) then return end
   if not Panel.event(e) then RuleEditor.click(e, status, Panel.reset) end
 end)
 
-script.on_event({ ev.on_player_selected_area, ev.on_player_alt_selected_area }, Traitor.selected)
-script.on_event(ev.on_player_cursor_stack_changed, Traitor.cursor_changed)
+script.on_event({ ev.on_player_selected_area, ev.on_player_alt_selected_area }, function(e)
+  Controls.selected(e)
+  Traitor.selected(e)
+end)
+script.on_event(ev.on_player_cursor_stack_changed, function(e)
+  Controls.cursor_changed(e)
+  Traitor.cursor_changed(e)
+end)
 script.on_event(ev.on_player_died, function(e)
+  Controls.cancel(game.get_player(e.player_index))
   Traitor.cancel(game.get_player(e.player_index))
 end)
 
@@ -276,7 +290,10 @@ script.on_event(
     if not Panel.event(e) then RuleEditor.field_event(e) end
   end
 )
-script.on_nth_tick(60, Panel.refresh_open)
+script.on_nth_tick(60, function()
+  Orders.check()
+  Panel.refresh_open()
+end)
 script.on_event({
   ev.on_player_created,
   ev.on_player_joined_game,
@@ -294,6 +311,8 @@ script.on_event({
     or e.name == ev.on_player_controller_changed
   then
     Traitor.cancel(p)
+    Controls.cancel(p)
+    if e.name == ev.on_player_changed_force then Orders.check() end
   end
   if
     e.name == ev.on_player_created
@@ -307,6 +326,7 @@ script.on_event({
   RuleEditor.fit(p)
 end)
 script.on_event(ev.on_gui_closed, function(e)
+  if Controls.closed(e) then return end
   if Traitor.closed(e) then return end
   Panel.closed(e)
   RuleEditor.closed(e)
@@ -324,12 +344,16 @@ end)
 script.on_event({ ev.on_player_demoted, ev.on_player_left_game }, function(e)
   local p = game.get_player(e.player_index)
   Traitor.cancel(p)
+  Controls.cancel(p)
+  if e.name == ev.on_player_demoted then Orders.check() end
   RuleEditor.close(p)
   if e.name == ev.on_player_demoted then Panel.sync(p) end
   if e.name == ev.on_player_left_game then Markers.refresh_audience(p.force) end
 end)
 
 script.on_event(ev.on_player_removed, function(e)
+  storage.order_requests[e.player_index] = nil
+  Orders.check()
   Traitor.remove(e.player_index)
   storage.editors[e.player_index] = nil
   storage.quick_help[e.player_index] = nil

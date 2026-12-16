@@ -8,6 +8,7 @@ local Tracker = require("tracker")
 local RuleEditor = require("gui")
 local Markers = require("markers")
 local Traitor = require("traitor")
+local Controls = require("order-controls")
 local mod_gui = require("__core__/lualib/mod-gui")
 
 local Panel = {}
@@ -276,7 +277,7 @@ local function select_page(admin, page, force)
 end
 
 local function refresh(p, frame, teams)
-  if not frame.body or not frame.body.traitor_notice then
+  if not frame.body or not frame.body.orders then
     frame.destroy()
     return
   end
@@ -291,6 +292,11 @@ local function refresh(p, frame, teams)
   select_page(admin, page, p.force)
   overview.visible = not page
   local editing = not page and filtering(p, overview)
+  if page or editing then
+    b.orders.visible = false
+  else
+    Controls.refresh(p, b.orders, choices, selected)
+  end
   local tools = b.tools
   local allowed, reason = Traitor.available(p, tools.traitor_scope)
   b.traitor_notice.visible = reason ~= nil
@@ -429,12 +435,14 @@ local function fit(p, frame)
     finder.selection,
     options.scope,
     b.traitor_notice,
+    b.orders.status,
     b.tools.traitor_scope,
     b.tools.instructions,
   }) do
     label.style.maximal_width = inner
   end
   overview.head.team.style.maximal_width = math.floor(inner / 2)
+  b.orders.actions.order_source.style.width = math.max(80, inner - 230)
   overview.head.visibility.style.maximal_width = math.floor(inner / 2) - 8
   finder.actions.group_list.style.height = math.floor(size.height / scale) < 700 and 82 or 110
   finder.group_search.style.width = inner
@@ -472,6 +480,14 @@ local function open(p, show_filters)
     direction = "vertical",
     horizontal_scroll_policy = "never",
   }
+  local orders = section(b, "orders")
+  local row = stretch(orders.add { type = "flow", name = "actions" })
+  row.style.vertical_align = "center"
+  add(row, "order_source", { type = "drop-down", items = {}, tooltip = L("orders-source") })
+  for _, key in ipairs({ "move", "attack" }) do
+    stretch(add(row, key, { type = "button", caption = L("orders-" .. key) }))
+  end
+  orders.add { type = "label", name = "status" }.style.single_line = false
   local tools = section(b, "tools")
   stretch(add(tools, "traitor", { type = "button", caption = L("traitor-pick") }))
   tools.add { type = "label", name = "traitor_scope", style = "semibold_label" }.style.single_line =
@@ -678,7 +694,7 @@ function Panel.sync(p, scroll_to_top)
   p.set_shortcut_available("fbm-bug-tracker", true)
   sync_map_button(p)
   local frame = p.gui.screen[window]
-  if frame and (not frame.body or not frame.body.traitor_notice) then
+  if frame and (not frame.body or not frame.body.orders) then
     frame.destroy()
     return
   end
@@ -771,6 +787,10 @@ function Panel.event(event)
     show_groups(p, frame.body.finder, el.tags.keys or {})
     return true
   end
+  if action == "order_source" and event.name == ev.on_gui_selection_state_changed then
+    refresh(p, frame)
+    return true
+  end
   if action == "my_filters" or action:sub(1, 5) == "mine_" then
     if event.name == ev.on_gui_click and action ~= "my_filters" and action ~= "mine_reset" then
       return true
@@ -789,6 +809,11 @@ function Panel.event(event)
   if event.name == ev.on_gui_click then
     if action == "close" then
       frame.destroy()
+    elseif action == "move" or action == "attack" then
+      local orders = frame.body.orders
+      if orders.visible and el == orders.actions[action] then
+        if Controls.start(p, selected(orders.actions.order_source), action) then frame.destroy() end
+      end
     elseif action == "traitor" and el == frame.body.tools.traitor and frame.body.tools.visible then
       if Traitor.start(p) then frame.destroy() end
     elseif p.admin and (action == "my_map" or action == "team_options" or action == "sources") then

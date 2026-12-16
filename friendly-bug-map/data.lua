@@ -7,6 +7,11 @@ data:extend {
 }
 
 local biter_icon = "__base__/graphics/icons/small-biter.png"
+local order_selection = {
+  border_color = { 0.3, 0.9, 1 },
+  mode = { "any-tile" },
+  cursor_box_type = "entity",
+}
 local traitor_selection = {
   border_color = { 1, 0.35, 0.1 },
   mode = { "any-entity" },
@@ -14,6 +19,17 @@ local traitor_selection = {
   cursor_box_type = "entity",
 }
 data:extend {
+  {
+    type = "selection-tool",
+    name = "fbm-order-picker",
+    icon = biter_icon,
+    flags = { "only-in-cursor", "not-stackable", "spawnable" },
+    hidden = true,
+    stack_size = 1,
+    skip_fog_of_war = true,
+    select = order_selection,
+    alt_select = order_selection,
+  },
   {
     type = "selection-tool",
     name = "fbm-traitor-picker",

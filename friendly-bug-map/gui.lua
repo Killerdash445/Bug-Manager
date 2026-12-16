@@ -3,6 +3,8 @@ local L = Text.get
 local Rules = require("rules")
 local Tracker = require("tracker")
 local Traitor = require("traitor")
+local Orders = require("swarm-orders")
+local Controls = require("order-controls")
 
 local RuleEditor = {}
 local root = "fbm_window"
@@ -85,11 +87,14 @@ function RuleEditor.fit(p)
       box.surfaces_hint,
       box.output_hint,
       box.traitor.info,
+      box.orders.intro,
+      box.orders.help,
     }) do
       label.style.maximal_width = inner
     end
     for _, key in ipairs({ "forward", "reverse" }) do
       box.traitor[key].style.maximal_width = inner
+      box.orders[key].style.maximal_width = inner
     end
   else
     for _, block in pairs(box.children) do
@@ -163,6 +168,15 @@ function RuleEditor.list(p)
       type = "label",
       caption = #outputs > 0 and L("outputs", Text.join(outputs, "  ·  ")) or L("no-output"),
     }
+    if r.orders then
+      local g = r.orders
+      local actions = g.move and (g.attack and "orders-both" or "orders-move") or "orders-attack"
+      local note = block.add {
+        type = "label",
+        caption = L("orders-rule", L(actions), g.limit, g.cooldown),
+      }
+      note.style.single_line = false
+    end
     if r.traitor then
       local g = r.traitor
       local actors = g.forward and (g.reverse and r.receiver .. " + " .. r.source or r.receiver)
@@ -268,6 +282,7 @@ local function update_grant(box, names, reset)
   local section, fields = box.traitor, box.fields
   local source = names[fields.field_source.selected_index]
   local receiver = names[fields.field_receiver.selected_index]
+  Controls.direction(box, source, receiver, reset)
   local possible = source and receiver and source ~= receiver or false
   if reset or not possible then
     section.forward.state, section.reverse.state = false, false
@@ -409,6 +424,7 @@ local function select_page(frame, page)
     box[name].visible = page == "sharing"
   end
   box.traitor.visible = page == "traitor"
+  box.orders.visible = page == "orders"
   box.filters.visible = page == "filters"
   box.filters_hint.visible = box.filters.visible
   box.surfaces.visible = page == "surfaces"
@@ -463,7 +479,7 @@ local function edit(p, r, i)
   local f = window(p, i and L("edit-title") or L("new-title"))
   local tabs = stretch(f.add { type = "flow", name = "navigation" })
   tabs.style.horizontal_spacing = 2
-  for _, key in ipairs({ "sharing", "traitor", "filters", "surfaces" }) do
+  for _, key in ipairs({ "sharing", "orders", "traitor", "filters", "surfaces" }) do
     local tab = stretch(tabs.add {
       type = "button",
       name = key,
@@ -553,6 +569,7 @@ local function edit(p, r, i)
   fields.field_radius.tooltip = L("radius-help")
   hint("output_hint")
   grant_controls(box, r.traitor)
+  Controls.editor(box, r.orders)
   hint("filters_hint")
   fields = table_section(box, "filters")
   check("entity_override", L("entity-override"))
@@ -635,7 +652,12 @@ end
 function RuleEditor.changed(event)
   storage.revision = storage.revision + 1
   Tracker.reset(event and event.surface_index)
+  Orders.check()
   for _, p in pairs(game.connected_players) do
+    if storage.order_requests[p.index] then
+      Controls.cancel(p)
+      p.print(L("orders-expired"))
+    end
     if storage.traitor_requests[p.index] then
       Traitor.cancel(p)
       p.print(L("traitor-expired"))
@@ -677,6 +699,8 @@ local function read_rule(box, d)
     end
   end
   if not r.source or not r.receiver then return nil, L("need-teams") end
+  local order_error = Controls.read(box.orders, r)
+  if order_error then return nil, order_error, "orders" end
   local section = box.traitor
   if section.forward.state or section.reverse.state then
     if
@@ -801,6 +825,7 @@ function RuleEditor.click(event, status, open_marker_panel)
     end
     copy.name = copy.name .. " copy"
     copy.traitor = nil
+    copy.orders = nil
     edit(p, copy)
     return
   end

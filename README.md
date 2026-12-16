@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="friendly-bug-map/info.json">Source version <strong>1.3.19</strong></a>
+  <a href="friendly-bug-map/info.json">Development version <strong>1.4.0</strong></a>
   &nbsp;·&nbsp; Factorio <strong>2.1</strong> (tested on <strong>2.1.25</strong>)
   &nbsp;·&nbsp; <a href="LICENSE">MIT license</a>
 </p>
@@ -18,14 +18,15 @@
   <strong><a href="https://mods.factorio.com/mod/friendly-bug-map">Install from the Mod Portal</a></strong>
   &nbsp;·&nbsp; <a href="#on-the-map">Player controls</a>
   &nbsp;·&nbsp; <a href="#set-up-team-sharing">Admin setup</a>
+  &nbsp;·&nbsp; <a href="#temporary-orders">Swarm orders</a>
   &nbsp;·&nbsp; <a href="#move-a-stuck-bug-to-a-hostile-team">Traitor permissions</a>
   &nbsp;·&nbsp; <a href="#multiplayer-and-upgrades">Server guide</a>
   &nbsp;·&nbsp; <a href="friendly-bug-map/changelog.txt">Changelog</a>
 </p>
 
 > [!TIP]
-> **New in 1.3.19**<br>
-> Right-click the map toolbar biter to filter your own map. Pick a shorter label, hide small groups or focus on a particular swarm. Admins can set a team cap and choose which options players may change.
+> **New in 1.4.0**<br>
+> [Bug API 1.0.0 or later](https://mods.factorio.com/mod/bug-api) is required on the server and every client. Move and Attack start disabled, including on existing sharing rules.
 
 ## On the map
 
@@ -83,6 +84,23 @@ Select a **Source team** and untick **Show this team's markers on my map** to hi
   <em>The preview above Apply shows the teams, sharing direction, outputs and radius.</em>
 </p>
 
+## Temporary orders
+
+**Admins** — Open **Sharing rules → Edit → Orders** on a rule between two friendly teams. Allow the receiving team to command the source, choose **Move**, **Attack** or both and click **Apply**. Clear **Admins only** to include ordinary teammates. Remote view is a separate permission. Two-way sharing allows a separate reverse grant.
+
+**Players** — Open **Bug Manager → My map** with an empty cursor. Pick a team, click **Move** or **Attack**, click near the swarm and then click its destination on the same surface. Review and confirm, or press **Q** while picking to cancel. Both points and the recruited bugs must be in live view.
+
+| Order | What happens |
+| --- | --- |
+| Move | Travel to the destination and hold there for the configured time. |
+| Attack | Travel to the area and attack the source team's normal enemies within 12 tiles. Diplomacy stays unchanged. |
+
+Survivors try to return to the departure area. Blocked routes, combat and timeouts can end an order early. When the order ends, Bug API releases its group. These orders never build nests or change ownership.
+
+- **Limits** — Defaults are 10 bugs, 256 tiles between clicks, 30 seconds at the destination and a 120-second cooldown. Only one order can run per source team. The cooldown starts when queued and applies across players, rules and surfaces. Other source teams remain available.
+- **Recruitment** — The first matching Orders permission on the surface controls access and limits. Bug API samples up to 256 nearby units within 16 tiles. Existing groups, busy units and reservations are protected. **Include wanderers** also accepts the standard solo wander command, which scripts can imitate. To recruit modded units, enable the rule's unit override and list their prototype names explicitly under **Units**. Limit the eligible list to 64 types.
+- **Stopping orders** — Disabling or replacing the granting rule stops its active order. Pausing tracking with `/bug-map off` or clearing with `/bug-map clear` stops all Bug Manager orders. Cooldowns survive saves and restarts.
+
 ## Move a stuck bug to a hostile team
 
 > [!WARNING]
@@ -121,7 +139,7 @@ Admins manage the receiving team under **Team display**. The **Personal options*
 
 ## Multiplayer and upgrades
 
-Install **Bug Manager** from Factorio’s mod browser and use matching game and mod versions on the server and joining clients. **Base Factorio 2.1 is the only requirement.** With optional **Informatron 0.5.0 or later**, press **I** (default) and select **Bug Manager**. Open **My map** for the toolbar icons or **Marker styles** for a worked example of thresholds, nest slots and colour. [Preview the in-game guide](docs/images/informatron-guide.png).
+Install **Bug Manager** and **Bug API 1.0.0 or later** with Factorio **2.1.25 or later in the 2.1 series**. Match versions on the server and all clients. Space Age is optional. With **Informatron 0.5.0 or later**, press **I** (default) and select **Bug Manager → Sharing** for help with orders. [Preview the in-game guide](docs/images/informatron-guide.png).
 
 <details>
 <summary><strong>Missing a swarm or seeing an old position?</strong></summary>
