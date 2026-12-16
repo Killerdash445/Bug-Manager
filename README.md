@@ -168,4 +168,12 @@ For a development copy, place the `friendly-bug-map/` directory in Factorio’s 
 
 To contribute a translation, copy the English locale files to `locale/<language-code>/` inside the mod. Translate the values after `=` and preserve the keys and placeholders such as `__1__`. [English locale files](friendly-bug-map/locale/en/)
 
-Created by **Killerdash117**.
+## Reuse and credit
+
+Feel free to adapt Bug Manager for your server, publish a fork or reuse the code in your own Factorio mod. You don't need to ask me first.
+
+**Reusing the code?** Keep the copyright and permission notices with all copies or substantial portions of Bug Manager. The easiest way is to include the [MIT licence file](LICENSE).
+
+**Publishing your project?** A credit in your README or Mod Portal description is optional and helps other modders find the original.
+
+> Based on [Bug Manager](https://github.com/Killerdash445/Bug-Manager), created by **Killerdash117**.
