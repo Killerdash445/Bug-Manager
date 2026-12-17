@@ -26,7 +26,7 @@
 
 > [!TIP]
 > **Installing 2.0.0**<br>
-> Install [Bug API](https://mods.factorio.com/mod/bug-api) on the server and every client. The minimum is 1.0.0. Use **1.3.0** for the full feature set, including reinforcements, growth tapering and expansion conditions. Match versions across the game. Orders, automatic defence and traitor transfers require explicit admin setup. Existing grants carry forward.
+> Bug Manager 2.0.0 requires [Bug API 1.3.0 or later](https://mods.factorio.com/mod/bug-api). Install matching versions of both mods on the server and every client. Orders, automatic defence and traitor transfers require explicit admin setup. Existing grants carry forward.
 
 ## On the map
 
@@ -108,7 +108,7 @@ Select a **Source team** and untick **Show this team's markers on my map** to hi
 | Defend | Click a point to guard against enemies within 8 tiles by default. |
 | Gather | Pick a rally point. Gather recruits within 32 tiles. The rally radius grows from 6 to 12 tiles as the group gets larger. |
 | Patrol | Pick 2–12 stops within the admin limit. Choose **Finish route** to end selection early. The swarm waits at each stop for the configured time and repeats the route for the allowed laps. |
-| Escort | Confirm to guard your character. The target follows your character, even in remote view. Requires Bug API 1.1.0 or later. |
+| Escort | Confirm to guard your character. The target follows your character, even in remote view. |
 
 Open **Orders** again to check progress and your last five outcomes. Bug Manager checks each active order once a second and spreads the checks out across teams. **Map pin** highlights one charted destination for you. **View target** centres on it. The sender or an authorised admin can **Recall swarm** to request a return. If enabled, **Cancel order** releases the bugs immediately where they are. Neither resets the cooldown.
 
@@ -178,7 +178,7 @@ Admins manage the receiving team under **Team display**. The **Personal options*
 
 **Administration → Diagnostics** shows the installed versions, tracking and API status. If a loaded Bug API stops answering correctly, Bug Manager pauses new orders and retains saved order references and cooldowns. Check compatibility, then use **Check Bug API again**. An operation may finish while the connection is paused. A missing required mod or a startup failure still needs a matching installation or backup.
 
-Install **Bug Manager** and **Bug API 1.0.0 or later** with Factorio **2.1.25 or later in the 2.1 series**. Match versions on the server and all clients. Space Age is optional. With **Informatron 0.5.0 or later**, press **I** (default) and select **Bug Manager → Swarm orders** for player instructions. **Admin controls** explains permissions, cooldowns, reinforcements and colony settings. [Preview the in-game guide](docs/images/informatron-guide.png).
+Install **Bug Manager** and **Bug API 1.3.0 or later** with Factorio **2.1.25 or later in the 2.1 series**. Match versions on the server and all clients. Space Age is optional. With **Informatron 0.5.0 or later**, press **I** (default) and select **Bug Manager → Swarm orders** for player instructions. **Admin controls** explains permissions, cooldowns, reinforcements and colony settings. [Preview the in-game guide](docs/images/informatron-guide.png).
 
 <details>
 <summary><strong>Missing a swarm or seeing an old position?</strong></summary>
