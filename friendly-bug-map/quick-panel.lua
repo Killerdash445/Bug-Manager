@@ -457,13 +457,21 @@ local function fit(p, frame)
     options.scope,
     b.traitor_notice,
     b.orders.status,
+    b.orders.guide,
     b.tools.traitor_scope,
     b.tools.instructions,
   }) do
     label.style.maximal_width = inner
   end
   overview.head.team.style.maximal_width = math.floor(inner / 2)
-  b.orders.actions.order_source.style.width = math.max(80, inner - 300)
+  local half = math.floor((inner - 8) / 2)
+  local actions = b.orders.actions
+  actions.order_source.style.width = half
+  actions.team.style.width = half
+  for _, button in pairs(b.orders.extra.children) do
+    button.style.width = half
+  end
+  actions.move.style.width, actions.attack.style.width = half, half
   overview.head.visibility.style.maximal_width = math.floor(inner / 2) - 8
   finder.actions.group_list.style.height = math.floor(size.height / scale) < 700 and 156 or 240
   finder.group_search.style.width = inner
@@ -525,22 +533,29 @@ local function open(p, show_filters)
     overview.add { type = "label", name = "lock_hint", caption = L("filters-locked") }
   lock_hint.style.single_line = false
   local orders = section(b, "orders")
-  local row = stretch(orders.add { type = "flow", name = "actions" })
-  row.style.vertical_align = "center"
-  row.add { type = "label", style = "semibold_label", caption = L("orders-team") }
+  local function grid(name)
+    local box = stretch(orders.add { type = "table", name = name, column_count = 2 })
+    box.style.horizontal_spacing = 8
+    box.style.vertical_spacing = 4
+    return box
+  end
+  local row = grid("actions")
+  row.add { type = "label", name = "team", style = "heading_2_label", caption = L("orders-team") }
   add(row, "order_source", { type = "drop-down", items = {}, tooltip = L("orders-source") })
-  for _, key in ipairs({ "move", "attack" }) do
-    stretch(
-      add(row, key, { type = "button", caption = { "", Icons[key], " ", L("orders-" .. key) } })
-    )
+  local extra = grid("extra")
+  local function command(parent, key)
+    local caption = { "", Icons[key], "  ", L("command-" .. key) }
+    add(parent, key, { type = "button", caption = caption })
   end
-  local extra = stretch(orders.add { type = "flow", name = "extra" })
+  command(row, "move")
+  command(row, "attack")
   for _, key in ipairs({ "defend", "patrol", "gather", "escort" }) do
-    stretch(
-      add(extra, key, { type = "button", caption = { "", Icons[key], " ", L("orders-" .. key) } })
-    )
+    command(extra, key)
   end
+  local guide = orders.add { type = "label", name = "guide", caption = L("order-steps") }
+  guide.style.single_line = false
   orders.add { type = "label", name = "status" }.style.single_line = false
+  stretch(add(orders, "track_order", { type = "button", caption = L("track-order") }))
   local tools = section(b, "tools")
   stretch(add(tools, "traitor", { type = "button", caption = L("traitor-pick") }))
   tools.add { type = "label", name = "traitor_scope", style = "semibold_label" }.style.single_line =

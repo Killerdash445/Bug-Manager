@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="friendly-bug-map/info.json">Release candidate <strong>2.0.2</strong></a>
+  <a href="friendly-bug-map/info.json">Development build <strong>2.0.3</strong></a>
   &nbsp;·&nbsp; Factorio <strong>2.1</strong> (tested on <strong>2.1.25</strong>)
   &nbsp;·&nbsp; <a href="LICENSE">MIT license</a>
 </p>
@@ -25,8 +25,8 @@
 </p>
 
 > [!TIP]
-> **Installing 2.0.2**<br>
-> Bug Manager 2.0.2 requires [Bug API 1.3.0 or later](https://mods.factorio.com/mod/bug-api). Use **Bug API 1.3.1 or later** for improved routing and squad recovery. Install matching versions of both mods on the server and every client. Orders, automatic defence and traitor transfers require explicit admin setup. Existing grants carry forward.
+> **Testing 2.0.3**<br>
+> Bug Manager 2.0.3 requires [Bug API 1.3.0 or later](https://mods.factorio.com/mod/bug-api). Use **Bug API 1.3.2** for the new detour handling. Install matching versions of both mods on the server and every client. Orders, automatic defence and traitor transfers require explicit admin setup. Existing grants carry forward.
 
 ## On the map
 
@@ -97,13 +97,13 @@ Select a **Source team** and untick **Show this team's markers on my map** to hi
 
 1. Open **Bug Manager → Orders** with an empty cursor. Choose the team whose bugs you want to use. You’ll see the commands your admin has allowed.
 2. Choose a command and **click the bugs first**. If they cannot join, the hint tells you why. Click another group without reopening the panel.
-3. Choose the destination or patrol stops. Escort uses your character. Check **Send up to**, then click **Send order**. Use **Reselect bugs** to start over. Every stop and recruit needs live visibility.
+3. Choose the destination or patrol stops. Escort uses your character. Check **Send up to**, then click **Send order**. Use **Change target** to keep the starting point or **Undo last stop** to correct a patrol. **Reselect bugs** starts over. Every stop and recruit needs live visibility.
 
 **See plenty of bugs but cannot select them?** Roaming bugs can look idle. Ask an admin to check **Include wanderers** on the granting rule. Modded bugs may also need an entry under **Units → Include prototypes**. A team’s minimum and the bugs it keeps behind must both fit in the group. Existing orders and reservations stay protected.
 
-**Reading the preview** — Cyan rings show the recruitment area and up to 32 candidates. Dashed lines connect the stops in order. Gold rings show the destination or combat radius. A red ring flags a stop that looks obstructed for a sampled bug. The preview checks the stop itself. Factorio chooses the walking path, so a clear stop can still be unreachable. For Move and Patrol, smaller squads must get closer to each stop. The ring adjusts when you change the squad size.
+**Reading the preview** — Cyan rings show the recruitment area and up to 32 candidates. Dashed lines connect the stops in order. Gold rings show the destination or combat radius. A red ring flags a stop that looks obstructed for the largest recruit in the preview. The preview checks the stop itself. Factorio chooses the walking path, so a clear stop can still be unreachable. For Move and Patrol, smaller squads must get closer to each stop. The ring adjusts when you change the squad size.
 
-**If an order stops** — Check the message before trying again. For a blocked route, pick open ground with a clear approach. If too few bugs were free at departure, choose a larger group. With Bug API 1.3.1, the remaining bugs can continue if some leave and the squad still meets the rule’s limits.
+**If an order stops** — Check the message before trying again. For a blocked route, pick open ground with a clear approach. If too few bugs were free at departure, choose a larger group. With Bug API 1.3.1 or later, the remaining bugs can continue if some leave and the squad still meets the rule’s limits.
 
 | Order | After choosing the bugs |
 | --- | --- |
@@ -114,7 +114,7 @@ Select a **Source team** and untick **Show this team's markers on my map** to hi
 | Patrol | Pick 2–12 stops within the admin limit. Choose **Finish route** to end selection early. The swarm waits at each stop for the configured time and repeats the route for the allowed laps. |
 | Escort | Confirm to guard your character. The target follows your character, even in remote view. |
 
-Open **Orders** again to check progress and your last five outcomes. Bug Manager checks each active order once a second and spreads the checks out across teams. The command icon follows the group on its normal map marker. **Map pin** separately highlights one charted destination for you. **View target** centres on it. The sender or an authorised admin can **Recall swarm** to request a return. If enabled, **Cancel order** releases the bugs immediately where they are. Neither resets the cooldown.
+Choose **View active order** on Overview or open **Orders** to check progress and your last five outcomes. Bug Manager checks each active order once a second and spreads the checks out across teams. The command icon follows the group on its normal map marker. **Map pin** separately highlights one charted destination for you. **View target** centres on it. The sender or an authorised admin can **Recall swarm** to request a return. If enabled, **Cancel order** releases the bugs immediately where they are. Neither resets the cooldown.
 
 **Follow swarm** centres remote view on a visible member. Both the rule and your Factorio permission group must allow remote view. Losing access stops the camera following the swarm. After a loss, the sender or an admin can use **Reinforce** if enabled. A request searches within 16 tiles of the surviving group for matching, visible units. The active order shows how many replacements have joined and the total budget. A search can fail if no eligible bugs remain.
 

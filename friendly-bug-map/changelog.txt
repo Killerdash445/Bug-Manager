@@ -1,4 +1,16 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.0.3
+Date: 2026-12-17
+  Changes:
+    - Choose an order from a two-column menu. Open an active order from Overview to check progress.
+    - Change the target or undo a patrol stop without losing the chosen swarm or squad size.
+    - Group command permissions and limits in the rule editor.
+    - Check stop clearance using the largest previewed recruit. Report conflicting team policies before confirmation.
+  Optimizations:
+    - Recheck the reserved group in one local search instead of calling Bug API for every recruit.
+  Compatibility:
+    - Use Bug API 1.3.2 for detour recovery and faster group checks. The minimum remains 1.3.0.
+---------------------------------------------------------------------------------------------------
 Version: 2.0.2
 Date: 2026-12-17
   Changes:

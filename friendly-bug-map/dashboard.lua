@@ -138,6 +138,9 @@ local function mission(p, b, selected, allowed)
     )
     local navigation = job.phase == "travelling" and job.navigation
     local route = navigation and L("route-" .. navigation) or L("route-live")
+    if phase == "travelling" and job.arrived and not navigation then
+      route = L("route-arrived", job.arrived, job.count)
+    end
     local budget = math.min(job.grant.replacements or 0, job.initial or 0)
     box.detail.caption = budget > 0 and L("route-state", route, job.added or 0, budget) or route
     box.tracking.reinforce.visible = storage.reinforcements
@@ -287,7 +290,9 @@ function Dashboard.event(p, frame, el, event, selected, allowed)
     return el == box.rule_index
   end
   if event.name ~= defines.events.on_gui_click then return false end
-  if el.parent == frame.player_nav and not page then
+  if el == b.orders.track_order and b.orders.visible and not page then
+    storage.player_pages[p.index] = "missions"
+  elseif el.parent == frame.player_nav and not page then
     storage.player_pages[p.index] = action
   elseif
     (el.parent == b.mission.buttons or el.parent == b.mission.tracking) and b.mission.visible

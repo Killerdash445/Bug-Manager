@@ -163,9 +163,41 @@ end
 
 local function preview(spec)
   local ok, result = pcall(remote.call, "bug-api", "preview_swarm", spec)
-  if not ok or type(result) ~= "table" or result.ok ~= true then return end
-  if type(result.unit_ids) ~= "table" or #result.unit_ids > spec.max_units then return end
+  if not ok or type(result) ~= "table" then return nil, L("preview-unavailable") end
+  if result.ok ~= true then
+    if result.error == "policy_owner" then return nil, L("orders-other-mod") end
+    if type(result.error) == "string" then return nil, L("orders-failure", result.error) end
+    return nil, L("preview-unavailable")
+  end
+  if type(result.unit_ids) ~= "table" or #result.unit_ids > spec.max_units then
+    return nil, L("preview-unavailable")
+  end
   return result
+end
+
+local function nearby_units(p, spec)
+  return p.surface.find_entities_filtered {
+    type = "unit",
+    position = spec.position,
+    radius = spec.radius,
+    force = spec.force,
+    name = spec.names,
+    limit = 256,
+  }
+end
+
+local function recruits(p, ids, matches)
+  local by_id, units = {}, {}
+  for _, unit in ipairs(matches) do
+    by_id[unit.unit_number] = unit
+  end
+  for _, id in ipairs(ids) do
+    local unit = by_id[id]
+    if not unit or not visible(p, unit.position) then return end
+    by_id[id] = nil
+    units[#units + 1] = unit
+  end
+  return units
 end
 
 local function unavailable(p, spec, result, matches)
@@ -203,26 +235,12 @@ function Orders.preview(p, req)
     return {}, reason or L("orders-visibility")
   end
   local spec = specification(p, req, route)
-  local result = preview(spec)
-  if not result then return end
-  local matches = p.surface.find_entities_filtered {
-    type = "unit",
-    position = spec.position,
-    radius = spec.radius,
-    force = spec.force,
-    name = spec.names,
-    limit = 256,
-  }
+  local result, problem = preview(spec)
+  if not result then return {}, problem end
+  local matches = nearby_units(p, spec)
   if #result.unit_ids == 0 then return {}, unavailable(p, spec, result, matches) end
-  local by_id, units = {}, {}
-  for _, unit in ipairs(matches) do
-    by_id[unit.unit_number] = unit
-  end
-  for _, id in ipairs(result.unit_ids) do
-    local unit = by_id[id]
-    if not unit or not visible(p, unit.position) then return {}, L("orders-visibility") end
-    units[#units + 1] = unit
-  end
+  local units = recruits(p, result.unit_ids, matches)
+  if not units then return {}, L("orders-visibility") end
   return units
 end
 
@@ -288,18 +306,8 @@ function Orders.watch(p)
   end
 end
 
-local function launch(p, req, op)
-  for _, id in ipairs(op.unit_ids) do
-    local result = Bridge.call("get_unit", id)
-    if
-      not result.ok
-      or result.unit.force ~= req.source
-      or result.unit.surface ~= p.surface.name
-      or not visible(p, result.unit.position)
-    then
-      return L("orders-visibility")
-    end
-  end
+local function launch(p, req, op, spec)
+  if not recruits(p, op.unit_ids, nearby_units(p, spec)) then return L("orders-visibility") end
   local options = { min_survivors = 1 }
   if storage.release_stragglers then options.release_stragglers = true end
   local g = req.grant
@@ -346,14 +354,15 @@ function Orders.send(p, req)
   if not req.limit or req.limit % 1 ~= 0 or req.limit < (g.minimum or 1) or req.limit > limit then
     return L("orders-bad-value", L("orders-limit"), g.minimum or 1, limit)
   end
-  local result = Bridge.call("reserve_swarm", specification(p, req, route))
+  local spec = specification(p, req, route)
+  local result = Bridge.call("reserve_swarm", spec)
   if not result.ok then
     if result.error == "insufficient_units" then return L("orders-none"), true end
     if result.error == "policy_owner" then return L("orders-other-mod") end
     return L("orders-failure", result.error)
   end
   local op = result.operation
-  reason = launch(p, req, op)
+  reason = launch(p, req, op, spec)
   if reason then
     Bridge.call("cancel_operation", owner, op.id)
     return reason
@@ -418,7 +427,7 @@ function Orders.stop(p, source, id)
   if not result.ok then return L("orders-failure", result.error) end
   job.cancelled = true
   Activity.log(p, "cancel", source)
-  Orders.check()
+  Orders.check(nil, game.forces[source].index)
   return L("order-cancelled", source)
 end
 
@@ -546,7 +555,9 @@ local function poll(index, job, p)
   job.lead = op.unit_ids[1]
   local m = type(op.movement) == "table" and op.movement or {}
   local retries = tonumber(m.retries) or 0
-  job.navigation = m.forming and "forming"
+  job.arrived = type(m.arrived) == "number" and m.arrived or nil
+  job.navigation = m.detouring and "detour"
+    or m.forming and "forming"
     or m.checking and "checking"
     or m.gathering and "regroup"
     or retries > 0 and "reroute"
@@ -584,7 +595,11 @@ local function check(index, job)
   end
 end
 
-function Orders.check(slot)
+function Orders.check(slot, source_index)
+  if source_index then
+    if storage.order_api then check(source_index, storage.order_jobs[source_index]) end
+    return
+  end
   for index, job in pairs(storage.order_jobs) do
     if not storage.order_api then return end
     if not slot or job.id % 12 == slot then check(index, job) end

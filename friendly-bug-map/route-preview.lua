@@ -29,6 +29,23 @@ function Preview.size(req, limit)
   return req.estimate and count
 end
 
+local function largest(units)
+  local seen, largest_unit, size = {}, nil, 0
+  for _, unit in ipairs(units) do
+    local name = unit.name
+    if not seen[name] then
+      seen[name] = true
+      local box = unit.prototype.collision_box
+      local a, b = box.left_top, box.right_bottom
+      local area = (b.x - a.x) * (b.y - a.y)
+      if not largest_unit or area > size then
+        largest_unit, size = unit, area
+      end
+    end
+  end
+  return largest_unit
+end
+
 local function obstructed(p, req, unit, pos)
   if not unit or Orders.location_error(p, req.origin, pos, req.grant) then return false end
   return not p.surface.can_place_entity { name = unit.name, position = pos, force = unit.force }
@@ -81,9 +98,10 @@ function Preview.draw(p, req)
   local points = req.points or (req.target and { req.target } or {})
   local radius = Plan.combat(req.action) and Plan.attack_radius(req.grant, req.action)
     or Plan.arrival_radius(req.action, req.estimate or req.limit)
+  local representative = #points > 0 and largest(units)
   for i, pos in ipairs(points) do
     connect(pos)
-    local blocked = obstructed(p, req, units and units[1], pos)
+    local blocked = obstructed(p, req, representative, pos)
     if blocked then req.blocked = req.blocked or i end
     local colour = blocked and warning or destination
     local rings = circle(pos, radius, colour)

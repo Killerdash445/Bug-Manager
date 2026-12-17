@@ -31,8 +31,14 @@ function Controls.editor(box, grant)
     }
   end
   local grid = section.add { type = "table", name = "settings", column_count = 2 }
+  local function heading(key)
+    grid.add { type = "label", style = "heading_2_label", caption = L(key) }
+    grid.add { type = "empty-widget" }
+  end
+  heading("order-actions")
   grid.style.horizontal_spacing = 16
   for _, key in ipairs(Plan.flags) do
+    if key == "admins" then heading("order-access") end
     grid.add {
       type = "checkbox",
       name = key,
@@ -56,6 +62,7 @@ function Controls.editor(box, grant)
     tooltip = L("order-players-help"),
   }.style.width =
     202
+  heading("order-limits")
   for _, field in ipairs(limits) do
     local key, default, low, high = table.unpack(field)
     local hint = key == "retreat" and L("retreat-hint") or L("orders-bounds", low, high)
@@ -185,7 +192,13 @@ function Controls.refresh(p, box, choices, selected)
   local current = Orders.current(p, source)
   local remaining =
     math.ceil(((storage.order_ready[game.forces[source].index] or 0) - game.tick) / 60)
-  if current and remaining > 0 then reason = L("active-cooldown", remaining) end
+  local tracking = storage.player_pages[p.index] == "missions"
+  box.guide.visible = not reason and not tracking
+  box.track_order.visible = current ~= nil and not tracking
+  if current then
+    if remaining > 0 then reason = L("active-cooldown", remaining) end
+    row.move.visible, row.attack.visible, box.extra.visible = false, false, false
+  end
   box.status.caption = reason
     or L("orders-summary", grant.limit, grant.duration, grant.range, grant.cooldown)
 end
@@ -208,6 +221,7 @@ local function guide(p, req, step, hint, problem)
     label(frame, "instruction", "").style.maximal_width = 272
     label(frame, "problem", "").style.maximal_width = 272
     frame.problem.style.font_color = { 1, 0.74, 0.42 }
+    frame.add { type = "button", name = "undo", caption = L("patrol-undo") }
     frame.add { type = "button", name = "again", caption = L("picker-again") }
     frame.add { type = "button", name = "cancel", caption = L("picker-cancel") }
   end
@@ -219,8 +233,10 @@ local function guide(p, req, step, hint, problem)
     finish.caption = L("patrol-finish")
   end
   frame.finish.visible = req.points ~= nil and #req.points >= 2
+  frame.undo.visible = req.points ~= nil and #req.points > 0
   if req.estimate then hint = L("picker-estimate", hint, req.estimate) end
   frame.title.caption = L("picker-step", L("orders-" .. req.action), step, steps)
+  if req.points then frame.title.caption = L("patrol-count", #req.points, steps - 1) end
   frame.instruction.caption = hint
   frame.again.visible = step > 1
   frame.problem.visible = problem ~= nil
@@ -228,6 +244,7 @@ local function guide(p, req, step, hint, problem)
 end
 
 local function choose(p, req, problem)
+  req.amount = nil
   req.origin, req.target, req.points, req.estimate = nil, nil, nil, nil
   local hint = L("orders-origin", req.source, Plan.radius(req.action))
   if not problem and not req.grant.wander then hint = L("picker-idle", hint) end
@@ -355,7 +372,7 @@ local function confirm(p, req)
   row.style.vertical_align = "center"
   label(row, "title", L("dispatch-count", grant.minimum or 1, limit))
   local amount = row.add { type = "textfield", name = "amount", numeric = true }
-  amount.text = tostring(req.estimate or limit)
+  amount.text = req.amount or tostring(req.estimate or limit)
   amount.style.width = 70
   label(f, "terms", "").style.maximal_width = width
   label(f, "warning", "").style.maximal_width = width
@@ -363,6 +380,10 @@ local function confirm(p, req)
   bar.style.horizontally_stretchable = true
   bar.add { type = "button", name = "cancel", caption = L("cancel") }
   bar.add { type = "button", name = "again", caption = L("picker-again") }
+  if req.action ~= "escort" then
+    local back = req.points and "patrol-undo" or "picker-target"
+    bar.add { type = "button", name = "retarget", caption = L(back) }
+  end
   bar.add { type = "empty-widget" }.style.horizontally_stretchable = true
   bar.add {
     type = "button",
@@ -445,6 +466,32 @@ function Controls.closed(event)
   end
 end
 
+local function retarget_order(p, req, f)
+  local reason = Orders.validate(p, req)
+  if reason or Orders.location_error(p, nil, req.origin, req.grant) then
+    Controls.cancel(p)
+    p.print(reason or L("orders-visibility"))
+    return
+  end
+  local cursor = p.cursor_stack
+  if not cursor or cursor.valid_for_read or p.cursor_ghost then
+    p.print(L("traitor-empty"))
+    return
+  end
+  if not cursor.set_stack { name = picker, count = 1 } then return end
+  req.amount = f.size_row.amount.text
+  f.destroy()
+  req.target = nil
+  if req.points then table.remove(req.points) end
+  if draw(p, req) then
+    if req.points then
+      guide(p, req, #req.points + 2, L("patrol-next", #req.points + 1, req.grant.range))
+    else
+      guide(p, req, 2, L("target-" .. req.action, req.grant.range))
+    end
+  end
+end
+
 function Controls.click(event)
   local p = game.get_player(event.player_index)
   local req = storage.order_requests[p.index]
@@ -454,6 +501,13 @@ function Controls.click(event)
     if hint and event.element == hint.again and req.origin then
       Preview.clear(req)
       choose(p, req)
+      return true
+    end
+    if hint and event.element == hint.undo and req.points and #req.points > 0 then
+      table.remove(req.points)
+      if draw(p, req) then
+        guide(p, req, #req.points + 2, L("patrol-next", #req.points + 1, req.grant.range))
+      end
       return true
     end
     if hint and event.element == hint.finish and req.points and #req.points >= 2 then
@@ -474,10 +528,15 @@ function Controls.click(event)
   if not f or not event.element.valid or event.element.parent ~= f.actions then return end
   local send = event.element == f.actions.send
   local again = event.element == f.actions.again
+  local retarget = event.element == f.actions.retarget
   if send then
     local n = update_size(f, req)
     if not n then return true end
     req.limit = n
+  end
+  if retarget then
+    retarget_order(p, req, f)
+    return true
   end
   Controls.cancel(p)
   if again then
