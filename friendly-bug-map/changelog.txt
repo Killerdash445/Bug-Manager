@@ -1,4 +1,14 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.6.0
+Date: 2026-12-17
+  Features:
+    - Added Defend, Gather, two-stop Patrol and Escort to temporary orders. Escort needs Bug API 1.1.0. Other orders still work with Bug API 1.0.0 or later.
+    - Players can follow on-screen steps, pin an active destination and review their five most recent outcomes. Recall sends bugs home. Optional cancellation releases them in place.
+    - Admins can grant orders to a team or named players. Set per-player and shared cooldowns, recruitment limits, defenders, patrol laps, retries, retreat thresholds and a server limit.
+    - Added optional evolution and expansion controls under Administration → Teams. Review changes for one team and surface at a time. Native expansion continues.
+  Changes:
+    - New permissions and team profiles start off. Existing Move and Attack permissions carry forward. Clearing the mod stops managed profiles while leaving evolution values and built nests in the world.
+---------------------------------------------------------------------------------------------------
 Version: 1.5.0
 Date: 2026-12-17
   Features:

@@ -1,6 +1,8 @@
 local Rules = require("rules")
 local L = require("ui-text").get
 local Orders = {}
+local Plan = require("order-plan")
+local Text = require("ui-text")
 
 local Bridge = require("api-bridge")
 local owner = script.mod_name
@@ -10,6 +12,10 @@ function Orders.init()
   storage.order_ready = storage.order_ready or {}
   storage.order_jobs = storage.order_jobs or {}
   storage.order_previous = storage.order_previous or {}
+  storage.personal_ready = storage.personal_ready or {}
+  storage.order_history = storage.order_history or {}
+  storage.order_pins = storage.order_pins or {}
+  storage.max_deployments = storage.max_deployments or 64
   Bridge.connect()
 end
 
@@ -18,6 +24,10 @@ function Orders.merged(event)
   local target = event.destination.index
   ready[target] = math.max(ready[target] or 0, ready[event.source_index] or 0)
   ready[event.source_index] = nil
+  for _, values in pairs(storage.personal_ready) do
+    values[target] = math.max(values[target] or 0, values[event.source_index] or 0)
+    values[event.source_index] = nil
+  end
 end
 
 local function allied(a, b)
@@ -38,7 +48,7 @@ local function route_for(p, source, surface)
       local forward = source == rule.source and grant.forward
       local reverse = rule.two and source == rule.receiver and grant.reverse
       if forward or reverse then
-        if grant.admins and not p.admin then return end
+        if not Plan.allowed(grant, p) then return end
         return route
       end
     end
@@ -71,18 +81,28 @@ function Orders.sources(p)
   return names
 end
 
-local function blocked(source, route)
+local function blocked(p, source, route)
   local index = game.forces[source].index
   if storage.order_jobs[index] then return L("orders-busy", source) end
   local ticks = (storage.order_ready[index] or 0) - game.tick
   if ticks > 0 then return L("orders-wait", source, math.ceil(ticks / 60)) end
+  local personal = storage.personal_ready[p.index]
+  local wait = personal and personal[index]
+  if wait and wait > game.tick then
+    return L("personal-wait", math.ceil((wait - game.tick) / 60))
+  end
+  local active = 0
+  for _ in pairs(storage.order_jobs) do
+    active = active + 1
+  end
+  if active >= storage.max_deployments then return L("deploy-limit", storage.max_deployments) end
   local names = route.filter.recruits
   if #names == 0 or #names > 64 then return L("orders-types") end
 end
 
 function Orders.options(p, source)
   local route = source and usable(p, source)
-  if route then return route.rule.orders, blocked(source, route) end
+  if route then return route.rule.orders, blocked(p, source, route) end
 end
 
 function Orders.validate(p, req)
@@ -96,10 +116,10 @@ function Orders.validate(p, req)
     return L("orders-expired")
   end
   local route = usable(p, req.source)
-  if not route or route.rule.orders ~= req.grant or not req.grant[req.action] then
+  if not route or route.rule.orders ~= req.grant or not Plan.available(req.grant, req.action) then
     return L("orders-expired")
   end
-  return blocked(req.source, route), route
+  return blocked(p, req.source, route), route
 end
 
 local function visible(p, point)
@@ -116,28 +136,6 @@ function Orders.location_error(p, origin, point, grant)
   end
 end
 
-local function plan(req)
-  local attack = req.action == "attack"
-  return {
-    steps = {
-      {
-        action = attack and "attack_area" or "hold",
-        destination = req.target,
-        radius = 10,
-        attack_radius = attack and 12 or nil,
-        fallback_radius = 6,
-        arrival_percent = 75,
-        duration = req.grant.duration * 60,
-        travel_timeout = 7200,
-      },
-    },
-    return_home = true,
-    home_radius = 16,
-    on_failure = "return",
-    timeout = (240 + req.grant.duration) * 60,
-  }
-end
-
 local function launch(p, req, op)
   for _, id in ipairs(op.unit_ids) do
     local result = Bridge.call("get_unit", id)
@@ -152,13 +150,22 @@ local function launch(p, req, op)
   end
   local survival = Bridge.call("configure_swarm", owner, op.id, { min_survivors = 1 })
   if not survival.ok then return L("orders-failure", survival.error) end
-  local outcome = Bridge.call("issue_orders", owner, op.id, plan(req))
+  local outcome = Bridge.call("issue_orders", owner, op.id, Plan.build(req, op.count))
   if not outcome.ok then return L("orders-failure", outcome.error) end
 end
 
 function Orders.send(p, req)
   local reason, route = Orders.validate(p, req)
   if reason then return reason end
+  if req.action == "escort" then
+    if not p.character or p.physical_surface ~= p.surface then return L("escort-position") end
+    req.target = p.physical_position
+  elseif req.action == "patrol" then
+    if not req.waypoint then return L("orders-expired") end
+    reason = Orders.location_error(p, req.origin, req.waypoint, req.grant)
+      or Orders.location_error(p, req.waypoint, req.target, req.grant)
+    if reason then return reason end
+  end
   reason = Orders.location_error(p, req.origin, req.target, req.grant)
   if reason then return reason end
   local g = req.grant
@@ -167,10 +174,12 @@ function Orders.send(p, req)
     force = req.source,
     surface = p.surface.name,
     position = req.origin,
-    radius = 16,
+    radius = Plan.radius(req.action),
+    min_units = g.minimum or 1,
+    leave = g.leave or 0,
     names = route.filter.recruits,
     max_units = g.limit,
-    ttl = (241 + g.duration) * 60,
+    ttl = (Plan.timeout(req) + 1) * 60,
     allow_wander = g.wander,
     single_wander = g.wander,
   })
@@ -187,7 +196,14 @@ function Orders.send(p, req)
   end
   local index = game.forces[req.source].index
   storage.order_ready[index] = game.tick + g.cooldown * 60
+  if (g.personal_delay or 0) > 0 then
+    local list = storage.personal_ready[p.index] or {}
+    list[index] = game.tick + g.personal_delay * 60
+    storage.personal_ready[p.index] = list
+  end
   storage.order_jobs[index] = {
+    origin = req.origin,
+    sender = p.name,
     id = op.id,
     target = req.target,
     initial = op.count,
@@ -226,6 +242,47 @@ function Orders.recall(p, source, id)
   return L("recall-requested", source)
 end
 
+function Orders.stop(p, source, id)
+  local job = Orders.current(p, source)
+  if not job or job.id ~= id or not job.grant.cancel or (p.index ~= job.player and not p.admin) then
+    return L("orders-expired")
+  end
+  local result = Bridge.call("cancel_operation", owner, id)
+  if not result.ok then return L("orders-failure", result.error) end
+  job.cancelled = true
+  Orders.check()
+  return L("order-cancelled", source)
+end
+
+local function follow(job, p)
+  if job.phase == "returning" or job.phase == "scheduled" then return end
+  local pos = p.physical_position
+  if
+    not storage.order_escort
+    or not p.connected
+    or not p.character
+    or p.physical_surface ~= job.surface
+    or (job.origin.x - pos.x) ^ 2 + (job.origin.y - pos.y) ^ 2 > job.grant.range ^ 2
+  then
+    local result = Bridge.call("return_swarm", owner, job.id)
+    if result.ok then job.phase = "returning" end
+    return
+  end
+  if
+    (job.redirect or 0) > game.tick or (pos.x - job.target.x) ^ 2 + (pos.y - job.target.y) ^ 2 < 64
+  then
+    return
+  end
+  local chunk = { math.floor(pos.x / 32), math.floor(pos.y / 32) }
+  if not p.force.is_chunk_visible(job.surface, chunk) then return end
+  local result = Bridge.call("redirect_guard", owner, job.id, pos)
+  job.redirect = game.tick + 120
+  if result.ok then
+    job.target = pos
+    job.phase = "travelling"
+  end
+end
+
 local function poll(index, job, p)
   local result = Bridge.call("get_operation", owner, job.id)
   if result.error == "operation_not_found" then return L("orders-ended", job.source) end
@@ -243,6 +300,12 @@ local function poll(index, job, p)
   end
   local plan = op.orders
   if op.finished then
+    if job.cancelled then return L("order-cancelled", job.source) end
+    if plan and plan.recall_reason == "losses" then return L("loss-return", job.source) end
+    if plan and plan.recall_reason == "manual" then return L("manual-return", job.source) end
+    if op.state == "completed" and plan and plan.recall_reason == "timer" then
+      return L("orders-finished", job.source)
+    end
     if op.state == "completed" and plan and plan.completed > 0 then
       return L("orders-finished", job.source)
     end
@@ -271,8 +334,10 @@ local function poll(index, job, p)
   if plan then
     job.phase = plan.phase
     job.deadline = plan.deadline
-    job.until_tick = plan.until_tick
+    job.until_tick = (job.action == "escort" and plan.recall_tick) or plan.until_tick
+    job.cycle, job.step = plan.cycle, plan.step
     if Bridge.point(plan.destination) then job.target = plan.destination end
+    if job.action == "escort" then follow(job, p) end
   end
 end
 
@@ -285,10 +350,22 @@ function Orders.check()
       storage.order_jobs[index] = nil
       if p and p.force.index == job.force then
         storage.order_previous[p.index] = { force = job.force, message = message, tick = game.tick }
+        local list = storage.order_history[p.index] or {}
+        if list.force ~= p.force.index then list = { force = p.force.index } end
+        table.insert(list, 1, L("order-log", job.id, L("orders-" .. job.action), message))
+        if #list > 5 then table.remove(list) end
+        storage.order_history[p.index] = list
         if p.connected then p.print(message) end
       end
     end
   end
+end
+
+function Orders.history(p)
+  local list = storage.order_history[p.index]
+  if list and list.force == p.force.index then return Text.join(list, "\n") end
+  local last = storage.order_previous[p.index]
+  if last and last.force == p.force.index then return last.message end
 end
 
 return Orders

@@ -10,6 +10,7 @@ local function current()
   for i = 1, 5 do
     result[i] = settings.global["fbm-" .. definitions[i][1]].value
   end
+  result[6] = storage.max_deployments
   return result
 end
 
@@ -27,6 +28,7 @@ function Performance.load(box, defaults)
     local key, default = table.unpack(definitions[i])
     box.fields[key].text = tostring(defaults and default or values[i])
   end
+  box.capacity.deployments.text = tostring(defaults and 64 or values[6])
   Performance.custom(box)
 end
 
@@ -57,6 +59,11 @@ function Performance.build(box, add)
     }.style.width =
       108
   end
+  local cap = box.add { type = "flow", name = "capacity" }
+  cap.add { type = "label", caption = L("deployments"), tooltip = L("deploy-help") }
+  local count =
+    cap.add { type = "textfield", name = "deployments", numeric = true, tooltip = L("deploy-help") }
+  count.style.width = 88
   local bar = box.add { type = "flow" }
   for _, key in ipairs({ "reload", "defaults", "save_perf" }) do
     add(bar, key, { type = "button", caption = L("nav-" .. key), tooltip = L("hint-" .. key) })
@@ -79,8 +86,15 @@ function Performance.save(p, box)
     end
     values[i] = value
   end
+  local max = tonumber(box.capacity.deployments.text)
+  if not max or max % 1 ~= 0 or max < 1 or max > 64 then
+    return L("orders-bad-value", L("deployments"), 1, 64)
+  end
+  values[6] = max
   if not Text.same(saved, values) then
-    for i, value in ipairs(values) do
+    storage.max_deployments = max
+    for i = 1, 5 do
+      local value = values[i]
       if value ~= saved[i] then
         local key = "fbm-" .. definitions[i][1]
         storage.approved_settings[key] = value

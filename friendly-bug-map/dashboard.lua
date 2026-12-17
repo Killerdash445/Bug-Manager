@@ -5,11 +5,13 @@ local Bridge = require("api-bridge")
 local Editor = require("gui")
 local Summary = require("rule-summary")
 local Performance = require("performance")
+local Pins = require("order-pins")
+local ProfileEditor = require("profile-editor")
 local Dashboard = {}
 
 local player_tabs = { "home", "map", "groups", "missions", "help" }
 local admin_tabs = { "admin_home", "config", "permissions", "team_options", "sources" }
-local server_tabs = { "commands", "traitors", "performance", "diagnostics" }
+local server_tabs = { "commands", "traitors", "profiles", "performance", "diagnostics" }
 local rules_pages = { permissions = "sharing", commands = "orders", traitors = "traitor" }
 
 local function row(parent, name)
@@ -61,6 +63,8 @@ function Dashboard.build(frame, add, section)
   local actions = row(mission, "buttons")
   button(actions, add, "locate_target")
   button(actions, add, "recall")
+  button(actions, add, "pin")
+  button(actions, add, "end_order")
   label(mission, "previous")
   label(b, "unavailable")
   local admin = b.admin
@@ -95,9 +99,9 @@ local function mission(p, b, selected)
   local box = b.mission
   local source = selected(b.orders.actions.order_source)
   local job = b.orders.visible and Orders.current(p, source)
-  local previous = storage.order_previous[p.index]
-  box.previous.visible = previous and previous.force == p.force.index or false
-  if box.previous.visible then box.previous.caption = L("last-mission", previous.message) end
+  local previous = Orders.history(p)
+  box.previous.visible = previous ~= nil
+  if previous then box.previous.caption = L("last-mission", previous) end
   box.buttons.visible = not not job
   box.heading.visible = not not job
   if not storage.order_api then
@@ -108,7 +112,9 @@ local function mission(p, b, selected)
     local phase = job.phase or "scheduled"
     local end_tick = job.until_tick or job.deadline
     local time = end_tick and math.max(0, math.ceil((end_tick - game.tick) / 60))
-    local timer = time and L(job.until_tick and "time-left" or "time-limit", time) or ""
+    local at_target = job.phase == "holding" or job.phase == "attacking"
+    local timer = time and L(at_target and "time-left" or "time-limit", time)
+      or L("stage-scheduled")
     local status = { "?", L("stage-" .. phase), L("stage-scheduled") }
     box.info.caption = L(
       "mission-now",
@@ -119,7 +125,18 @@ local function mission(p, b, selected)
       job.initial or "?",
       timer
     )
+    local actor = not job.sender and job.player > 0 and game.get_player(job.player)
+    local sender = job.sender or (actor and actor.name) or "?"
+    box.heading.caption = L("job-title", source, job.id, sender)
+    if job.action == "patrol" then
+      box.info.caption =
+        L("patrol-progress", box.info.caption, job.cycle or 1, job.grant.laps, job.step or 1)
+    end
     box.buttons.recall.visible = Orders.can_recall(p, job)
+    local pin = storage.order_pins[p.index]
+    box.buttons.pin.visible = job.phase ~= "returning" and job.target ~= nil
+    box.buttons.pin.toggled = pin and pin.id == job.id or false
+    box.buttons.end_order.visible = job.grant.cancel == true and (p.admin or p.index == job.player)
     box.buttons.locate_target.enabled = job.target ~= nil
       and (p.permission_group or game.permissions.get_group(0)).allows_action(
         defines.input_action.remote_view_surface
@@ -181,6 +198,7 @@ end
 
 function Dashboard.refresh(p, frame, page, tab, choices, selected, allowed)
   local b = frame.body
+  if not p.admin and b.admin.profiles then b.admin.profiles.destroy() end
   frame.footer.visible = p.admin
   frame.footer.administration.visible = not page
   frame.footer.back_player.visible = page ~= nil
@@ -203,7 +221,9 @@ function Dashboard.refresh(p, frame, page, tab, choices, selected, allowed)
     end
   end
   local box = admin.dashboard
-  box.visible = page ~= true and page ~= "sources"
+  if page == "profiles" and not admin.profiles then ProfileEditor.build(p, admin) end
+  if admin.profiles then admin.profiles.visible = page == "profiles" end
+  box.visible = page ~= true and page ~= "sources" and page ~= "profiles"
   if not box.visible then return end
   box.heading.caption = L("nav-" .. page)
   box.hint.caption = L("hint-" .. page)
@@ -220,6 +240,9 @@ function Dashboard.event(p, frame, el, event, selected, allowed)
   local page = storage.expanded_team_settings[p.index]
   local box = b.admin.dashboard
   local perf = box.tuning
+  if page == "profiles" and p.admin and b.admin.profiles then
+    if ProfileEditor.event(p, b.admin.profiles, el, event) then return true end
+  end
   if event.name == defines.events.on_gui_selection_state_changed then
     if p.admin and el == perf.choice then
       Performance.custom(perf)
@@ -234,7 +257,11 @@ function Dashboard.event(p, frame, el, event, selected, allowed)
     local tags = b.mission.tags
     local job = Orders.current(p, tags.source)
     if not job or job.id ~= tags.id then return true end
-    if action == "recall" then
+    if action == "pin" then
+      Pins.toggle(p, job)
+    elseif action == "end_order" then
+      p.print(Orders.stop(p, tags.source, tags.id))
+    elseif action == "recall" then
       p.print(Orders.recall(p, tags.source, tags.id))
     elseif action == "locate_target" and allowed and job.target then
       local pos = job.target

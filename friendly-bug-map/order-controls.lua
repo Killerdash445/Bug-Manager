@@ -3,12 +3,8 @@ local L = require("ui-text").get
 local Controls = {}
 local picker = "fbm-order-picker"
 
-local limits = {
-  { "limit", 10, 1, 100 },
-  { "duration", 30, 1, 300 },
-  { "range", 256, 16, 1024 },
-  { "cooldown", 120, 1, 3600 },
-}
+local Plan = require("order-plan")
+local limits = Plan.limits
 
 local function label(parent, name, caption)
   local item = parent.add { type = "label", name = name, caption = caption }
@@ -33,7 +29,7 @@ function Controls.editor(box, grant)
   end
   local grid = section.add { type = "table", name = "settings", column_count = 2 }
   grid.style.horizontal_spacing = 16
-  for _, key in ipairs({ "move", "attack", "admins", "remote", "wander" }) do
+  for _, key in ipairs(Plan.flags) do
     grid.add {
       type = "checkbox",
       name = key,
@@ -42,7 +38,21 @@ function Controls.editor(box, grant)
       tooltip = L("orders-" .. key .. "-help"),
     }
   end
-  grid.add { type = "empty-widget" }
+  grid.escort.enabled = storage.order_escort == true
+  if not grid.escort.enabled then grid.escort.tooltip = L("escort-api") end
+  local players = {}
+  for name in pairs(grant.players or {}) do
+    players[#players + 1] = name
+  end
+  table.sort(players)
+  grid.add { type = "label", caption = L("order-players"), tooltip = L("order-players-help") }
+  grid.add {
+    type = "textfield",
+    name = "allowlist",
+    text = table.concat(players, ", "),
+    tooltip = L("order-players-help"),
+  }.style.width =
+    202
   for _, field in ipairs(limits) do
     local key, default, low, high = table.unpack(field)
     local hint = L("orders-bounds", low, high)
@@ -66,8 +76,10 @@ function Controls.direction(box, source, receiver, reset)
     section.forward.state, section.reverse.state = false, false
     local grid = section.settings
     grid.admins.state = true
-    grid.remote.state, grid.wander.state = false, false
-    grid.move.state, grid.attack.state = false, false
+    for _, key in ipairs(Plan.flags) do
+      grid[key].state = key == "admins"
+    end
+    grid.allowlist.text = ""
   end
   section.reverse.visible = box.fields.field_two.state
   if not section.reverse.visible then section.reverse.state = false end
@@ -93,9 +105,13 @@ function Controls.read(section, rule)
     return L("orders-invalid")
   end
   local grid = section.settings
-  if not grid.move.state and not grid.attack.state then return L("orders-choose") end
+  local enabled = false
+  for _, key in ipairs(Plan.actions) do
+    if grid[key].state then enabled = true end
+  end
+  if not enabled then return L("orders-choose") end
   local grant = { forward = section.forward.state, reverse = section.reverse.state }
-  for _, key in ipairs({ "move", "attack", "admins", "remote", "wander" }) do
+  for _, key in ipairs(Plan.flags) do
     grant[key] = grid[key].state
   end
   for _, field in ipairs(limits) do
@@ -106,6 +122,19 @@ function Controls.read(section, rule)
     end
     grant[key] = value
   end
+  if grant.minimum > grant.limit then return L("order-min-error") end
+  if grid.allowlist.text:find("%S") then
+    grant.players = {}
+    local count = 0
+    for part in (grid.allowlist.text .. ","):gmatch("(.-),") do
+      local name = part:match("^%s*(.-)%s*$")
+      count = count + 1
+      if count > 64 or name == "" or not game.get_player(name) then
+        return L("order-player-error")
+      end
+      grant.players[name] = true
+    end
+  end
   rule.orders = grant
 end
 
@@ -114,16 +143,31 @@ function Controls.refresh(p, box, choices, selected)
   box.visible = #names > 0
   if not box.visible then return end
   local row = box.actions
+  local first_open = row.order_source.selected_index == 0
   choices(row.order_source, names, names)
+  if first_open then
+    local latest = 0
+    for i, name in ipairs(names) do
+      local job = storage.order_jobs[game.forces[name].index]
+      if job and job.player == p.index and job.surface == p.surface and job.id > latest then
+        row.order_source.selected_index = i
+        latest = job.id
+      end
+    end
+  end
   local grant, reason = Orders.options(p, selected(row.order_source))
   if not grant then
     box.visible = false
     return
   end
-  for _, key in ipairs({ "move", "attack" }) do
-    row[key].visible = grant[key]
-    row[key].enabled = not reason
-    row[key].tooltip = reason or L("orders-" .. key .. "-help")
+  box.extra.visible = false
+  for _, key in ipairs(Plan.actions) do
+    local button = row[key] or box.extra[key]
+    button.visible = grant[key] == true
+    if button.visible and button.parent == box.extra then box.extra.visible = true end
+    local supported = Plan.available(grant, key)
+    button.enabled = not reason and supported
+    button.tooltip = reason or (supported and L("orders-" .. key .. "-help") or L("escort-api"))
   end
   box.status.caption = reason
     or L("orders-summary", grant.limit, grant.duration, grant.range, grant.cooldown)
@@ -134,7 +178,26 @@ local function holding(p)
   return stack and stack.valid_for_read and stack.name == picker
 end
 
+local function clear_hint(p)
+  local frame = p.gui.left.fbm_order_hint
+  if frame then frame.destroy() end
+end
+
+local function guide(p, req, step, hint)
+  local frame = p.gui.left.fbm_order_hint
+  if not frame then
+    frame = p.gui.left.add { type = "frame", name = "fbm_order_hint", direction = "vertical" }
+    label(frame, "title", "").style.font = "default-bold"
+    label(frame, "instruction", "").style.maximal_width = 272
+    frame.add { type = "button", name = "cancel", caption = L("picker-cancel") }
+  end
+  local steps = req.action == "patrol" and 3 or req.action == "escort" and 1 or 2
+  frame.title.caption = L("picker-step", L("orders-" .. req.action), step, steps)
+  frame.instruction.caption = hint
+end
+
 function Controls.cancel(p)
+  clear_hint(p)
   storage.order_requests[p.index] = nil
   local dialog = p.gui.screen.fbm_confirm_order
   if dialog then dialog.destroy() end
@@ -150,7 +213,7 @@ end
 
 function Controls.start(p, source, action)
   local grant, reason = Orders.options(p, source)
-  if not grant or not grant[action] or reason then
+  if not grant or not Plan.available(grant, action) or reason then
     p.print(reason or L("orders-expired"))
     return
   end
@@ -164,7 +227,7 @@ function Controls.start(p, source, action)
     p.print(L("traitor-empty"))
     return
   end
-  storage.order_requests[p.index] = {
+  local req = {
     source = source,
     action = action,
     grant = grant,
@@ -173,14 +236,16 @@ function Controls.start(p, source, action)
     surface = p.surface,
     controller = p.controller_type,
   }
-  p.print(L("orders-origin", source))
+  storage.order_requests[p.index] = req
+  guide(p, req, 1, L("orders-origin", source, Plan.radius(action)))
   return true
 end
 
 function Controls.cursor_changed(event)
   local req = storage.order_requests[event.player_index]
-  if req and not req.target and not holding(game.get_player(event.player_index)) then
-    storage.order_requests[event.player_index] = nil
+  if req and not req.target then
+    local p = game.get_player(event.player_index)
+    if not holding(p) then Controls.cancel(p) end
   end
 end
 
@@ -201,7 +266,19 @@ local function confirm(p, req)
   ).style.maximal_width =
     width
   local grant = req.grant
-  local terms = L("orders-review", grant.limit, grant.duration, grant.cooldown)
+  if req.waypoint then
+    local pos = req.waypoint
+    label(
+      f,
+      "via",
+      L("patrol-review", math.floor(pos.x), math.floor(pos.y), grant.laps, grant.duration)
+    ).style.maximal_width =
+      width
+  end
+  local terms = L("orders-review", grant.limit, Plan.limit(grant, req.action), grant.cooldown)
+  if req.action == "escort" then
+    terms = L("escort-review", grant.limit, grant.duration, grant.cooldown)
+  end
   label(f, "terms", terms).style.maximal_width = width
   local bar = f.add { type = "flow", name = "actions" }
   bar.style.horizontally_stretchable = true
@@ -236,10 +313,33 @@ function Controls.selected(event)
   end
   if not req.origin then
     req.origin = point
-    p.print(L("orders-target", L("orders-" .. req.action), req.grant.range))
+    if req.action == "escort" then
+      point = p.physical_position
+      if
+        p.physical_surface ~= p.surface or Orders.location_error(p, req.origin, point, req.grant)
+      then
+        Controls.cancel(p)
+        p.print(L("escort-position"))
+        return
+      end
+    else
+      if req.action == "patrol" then
+        guide(p, req, 2, L("patrol-first", req.grant.range))
+      else
+        guide(p, req, 2, L("orders-target", req.grant.range))
+      end
+      return
+    end
+  elseif req.action == "patrol" and not req.waypoint then
+    req.waypoint = point
+    guide(p, req, 3, L("patrol-second", req.grant.range))
+    return
+  elseif req.waypoint and Orders.location_error(p, req.waypoint, point, req.grant) then
+    p.print(L("patrol-second", req.grant.range))
     return
   end
   req.target = point
+  clear_hint(p)
   p.cursor_stack.clear()
   confirm(p, req)
 end
@@ -255,7 +355,13 @@ end
 function Controls.click(event)
   local p = game.get_player(event.player_index)
   local req = storage.order_requests[p.index]
-  if not req or not req.target then return end
+  if not req then return end
+  if not req.target then
+    local hint = p.gui.left.fbm_order_hint
+    if not hint or event.element ~= hint.cancel then return end
+    Controls.cancel(p)
+    return true
+  end
   local f = p.gui.screen.fbm_confirm_order
   if not f or not event.element.valid or event.element.parent ~= f.actions then return end
   local send = event.element == f.actions.send

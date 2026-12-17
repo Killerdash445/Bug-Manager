@@ -13,6 +13,7 @@ local mod_gui = require("__core__/lualib/mod-gui")
 
 local Dashboard = require("dashboard")
 local Orders = require("swarm-orders")
+local Pins = require("order-pins")
 local Panel = {}
 local window = "fbm_quick_panel"
 local map_button = "fbm_map_visibility"
@@ -534,6 +535,10 @@ local function open(p, show_filters)
   for _, key in ipairs({ "move", "attack" }) do
     stretch(add(row, key, { type = "button", caption = L("orders-" .. key) }))
   end
+  local extra = stretch(orders.add { type = "flow", name = "extra" })
+  for _, key in ipairs({ "defend", "patrol", "gather", "escort" }) do
+    stretch(add(extra, key, { type = "button", caption = L("orders-" .. key) }))
+  end
   orders.add { type = "label", name = "status" }.style.single_line = false
   local tools = section(b, "tools")
   stretch(add(tools, "traitor", { type = "button", caption = L("traitor-pick") }))
@@ -663,6 +668,7 @@ function Panel.toggle(p)
 end
 
 local function sync_map_button(p)
+  Pins.sync(p)
   local top = p.gui.top
   local frame = top.mod_gui_top_frame
   local flow = top.mod_gui_button_flow or (frame and frame.mod_gui_inner_frame)
@@ -819,7 +825,12 @@ function Panel.event(event)
   if Dashboard.event(p, frame, el, event, selected, can_search(p)) then
     if frame.valid then
       refresh(p, frame)
-      if event.name == ev.on_gui_click then
+      if
+        event.name == ev.on_gui_click
+        and action ~= "save"
+        and action ~= "stop"
+        and action ~= "use_point"
+      then
         frame.body.scroll_to_top()
         if frame.auto_center then frame.force_auto_center() end
       end
@@ -847,9 +858,13 @@ function Panel.event(event)
   if event.name == ev.on_gui_click then
     if action == "close" then
       frame.destroy()
-    elseif action == "move" or action == "attack" then
+    elseif action == "move" or action == "attack" or el.parent == frame.body.orders.extra then
       local orders = frame.body.orders
-      if orders.visible and el == orders.actions[action] then
+      if
+        orders.visible
+        and el.visible
+        and (el == orders.actions[action] or el == orders.extra[action])
+      then
         if Controls.start(p, selected(orders.actions.order_source), action) then frame.destroy() end
       end
     elseif action == "traitor" and el == frame.body.tools.traitor and frame.body.tools.visible then

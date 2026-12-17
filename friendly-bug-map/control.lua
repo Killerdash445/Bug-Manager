@@ -8,6 +8,8 @@ local Display = require("display")
 local Markers = require("markers")
 local Traitor = require("traitor")
 local Orders = require("swarm-orders")
+local Pins = require("order-pins")
+local Profiles = require("team-profiles")
 local Controls = require("order-controls")
 local options = require("options")
 
@@ -29,6 +31,7 @@ script.on_init(function()
   storage.nodes, storage.tags, storage.editors = {}, {}, {}
   storage.grouped_detail_layout = true
   remember_settings()
+  Profiles.init()
   Traitor.init()
   Controls.init()
   Markers.init()
@@ -58,6 +61,7 @@ end
 script.on_configuration_changed(function(event)
   local change = event.mod_changes and event.mod_changes[script.mod_name]
   local upgrading = change and change.old_version and change.old_version ~= change.new_version
+  Profiles.init()
   Traitor.init()
   Controls.init()
   Markers.init(upgrading)
@@ -97,7 +101,10 @@ script.on_event({
   ev.on_surface_deleted,
   ev.on_surface_renamed,
   ev.on_surface_cleared,
-}, RuleEditor.changed)
+}, function(e)
+  Profiles.prune()
+  RuleEditor.changed(e)
+end)
 script.on_event(ev.on_forces_merging, function(e)
   for key, m in pairs(storage.tags) do
     if m.force == e.source then
@@ -109,6 +116,7 @@ end)
 
 script.on_event(ev.on_forces_merged, function(e)
   Orders.merged(e)
+  Profiles.prune()
   storage.marker_audiences[e.source_index] = nil
   Display.merged(e)
   Markers.refresh_audience(e.destination)
@@ -246,6 +254,7 @@ commands.add_command("bug-map", L("command-help"), function(e)
     Tracker.stop()
     RuleEditor.changed()
     reply(L("stopped"))
+    if a == "clear" and not Profiles.clear() then reply(L("profile-api")) end
   elseif a == "on" then
     storage.enabled = true
     RuleEditor.changed()
@@ -349,7 +358,10 @@ script.on_event({ ev.on_player_demoted, ev.on_player_left_game }, function(e)
   if e.name == ev.on_player_demoted then Orders.check() end
   RuleEditor.close(p)
   if e.name == ev.on_player_demoted then Panel.sync(p) end
-  if e.name == ev.on_player_left_game then Markers.refresh_audience(p.force) end
+  if e.name == ev.on_player_left_game then
+    Pins.clear(p.index)
+    Markers.refresh_audience(p.force)
+  end
 end)
 
 script.on_event(ev.on_player_removed, function(e)
@@ -360,6 +372,9 @@ script.on_event(ev.on_player_removed, function(e)
   storage.quick_help[e.player_index] = nil
   storage.player_pages[e.player_index] = nil
   storage.order_previous[e.player_index] = nil
+  storage.order_history[e.player_index] = nil
+  storage.personal_ready[e.player_index] = nil
+  Pins.clear(e.player_index)
   storage.expanded_team_settings[e.player_index] = nil
   storage.hidden_details[e.player_index] = nil
   storage.personal_maps[e.player_index] = nil

@@ -52,6 +52,9 @@ local function valid(op)
       and type(plan.completed) == "number"
       and type(plan.deadline) == "number"
       and (plan.until_tick == nil or type(plan.until_tick) == "number")
+      and (plan.recall_tick == nil or type(plan.recall_tick) == "number")
+      and (plan.step == nil or type(plan.step) == "number")
+      and (plan.cycle == nil or type(plan.cycle) == "number")
     )
 end
 
@@ -97,6 +100,7 @@ function Bridge.connect()
   if not result.ok then return Bridge.pause(storage.order_error or "get_capabilities") end
   storage.order_api = true
   storage.order_recall = api.return_swarm == true
+  storage.order_escort = api.redirect_guard == true
 end
 
 return Bridge

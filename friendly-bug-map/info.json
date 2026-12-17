@@ -2,7 +2,7 @@
   "name": "friendly-bug-map",
   "title": "Bug Manager",
   "author": "Killerdash117",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "factorio_version": "2.1",
   "dependencies": [
     "base >= 2.1.25",
@@ -20,5 +20,5 @@
     "? SpidertronPatrols",
     "? aai-vehicles-flame-tumbler"
   ],
-  "description": "Track friendly swarms and share discoveries between teams. Customise your own map. Admins can grant temporary Move and Attack orders or let players mark stuck bugs as traitors. Requires Bug API."
+  "description": "Track friendly swarms and share discoveries between teams. Customise your own map. Admins can grant swarm orders and traitor transfers or manage evolution and expansion by team and surface. Requires Bug API."
 }

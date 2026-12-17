@@ -1,5 +1,6 @@
 local Text = require("ui-text")
 local L = Text.get
+local Plan = require("order-plan")
 local Summary = {}
 
 local function grant(r, g, title)
@@ -10,11 +11,9 @@ local function grant(r, g, title)
   local access = L(g.admins and "grant-admins" or "grant-all")
   local view = L(g.remote and "grant-remote" or "grant-local")
   local limits = L("grant-limits", g.limit, g.range, g.cooldown)
-  local actions = {}
-  if g.move then actions[#actions + 1] = L("orders-move") end
-  if g.attack then actions[#actions + 1] = L("orders-attack") end
+  if g.players then access = L("order-named", access) end
   local detail = g.destination and L("grant-destination", g.destination)
-    or L("grant-time", Text.join(actions, " / "), g.duration)
+    or L("grant-time", Plan.names(g), g.duration)
   return Text.join(
     { title, Text.join(directions, "  ·  "), L("pair", access, view), detail, limits },
     "\n"

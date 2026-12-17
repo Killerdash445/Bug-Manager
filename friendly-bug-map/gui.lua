@@ -8,6 +8,7 @@ local Controls = require("order-controls")
 
 local Summary = require("rule-summary")
 local steps = { "sharing", "outputs", "orders", "traitor", "filters", "surfaces", "review" }
+local Plan = require("order-plan")
 local RuleEditor = {}
 local root = "fbm_window"
 
@@ -173,10 +174,10 @@ function RuleEditor.list(p)
     }
     if r.orders then
       local g = r.orders
-      local actions = g.move and (g.attack and "orders-both" or "orders-move") or "orders-attack"
+      local actions = Plan.names(g)
       local note = block.add {
         type = "label",
-        caption = L("orders-rule", L(actions), g.limit, g.cooldown),
+        caption = L("orders-rule", actions, g.limit, g.cooldown),
       }
       note.style.single_line = false
     end
