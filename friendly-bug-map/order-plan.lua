@@ -58,14 +58,19 @@ function Plan.timeout(req)
   return math.min(3599, 120 * (legs + 1) + Plan.limit(req.grant, req.action))
 end
 
-local function step(req, point)
+local function step(req, point, count)
   local a, g = req.action, req.grant
   local guard = a == "escort" or a == "defend"
   local attack = a == "attack" or guard
+  local radius = 10
+  if a == "gather" or guard then
+    local spacing = a == "gather" and 1.2 or 1
+    radius = math.max(6, math.ceil(math.sqrt(count) * spacing))
+  end
   return {
     action = attack and "attack_area" or "hold",
     destination = point,
-    radius = (a == "gather" or guard) and 6 or 10,
+    radius = radius,
     attack_radius = guard and 8 or (attack and 12 or nil),
     fallback_radius = 6,
     retries = g.retries or 1,
@@ -77,8 +82,8 @@ end
 
 function Plan.build(req, count)
   local g = req.grant
-  local steps = { step(req, req.target) }
-  if req.waypoint then steps = { step(req, req.waypoint), steps[1] } end
+  local steps = { step(req, req.target, count) }
+  if req.waypoint then steps = { step(req, req.waypoint, count), steps[1] } end
   local threshold = math.ceil(count * (g.retreat or 0) / 100)
   return {
     steps = steps,

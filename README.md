@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="friendly-bug-map/info.json">Development version <strong>1.6.0</strong></a>
+  <a href="friendly-bug-map/info.json">Development version <strong>1.6.1</strong></a>
   &nbsp;·&nbsp; Factorio <strong>2.1</strong> (tested on <strong>2.1.25</strong>)
   &nbsp;·&nbsp; <a href="LICENSE">MIT license</a>
 </p>
@@ -25,8 +25,8 @@
 </p>
 
 > [!TIP]
-> **1.6.0 · GitHub pre-release**<br>
-> [Bug API 1.0.0 or later](https://mods.factorio.com/mod/bug-api) is required on the server and every client. Use **Bug API 1.1.0** for Escort. New orders, team profiles and traitor permissions start off. Existing grants carry forward. The next planned Mod Portal release is 2.0.
+> **1.6.1 · GitHub pre-release**<br>
+> [Bug API 1.0.0 or later](https://mods.factorio.com/mod/bug-api) is required on the server and every client. Use **Bug API 1.1.1** for Escort and the fix for large swarms turning back too soon. New orders, team profiles and traitor permissions start off. Existing grants carry forward. The next planned Mod Portal release is 2.0.
 
 ## On the map
 
@@ -100,11 +100,11 @@ Select a **Source team** and untick **Show this team's markers on my map** to hi
 | Move | Click a point to travel there and wait. |
 | Attack | Click an area to engage the swarm’s usual enemies within 12 tiles. |
 | Defend | Click a point to guard against enemies within 8 tiles. |
-| Gather | Pick a rally point. Gather recruits within 32 tiles instead of 16 and brings the group close together. |
+| Gather | Pick a rally point. Gather recruits within 32 tiles. The rally radius grows from 6 to 12 tiles as the group gets larger. |
 | Patrol | Click two stops. The swarm waits at each stop for the configured time and repeats the route for the allowed laps. |
 | Escort | Confirm to guard your character. The target follows your character, even in remote view. Requires Bug API 1.1.0 or later. |
 
-Open **Orders** again to check progress and your last five outcomes. **Map pin** highlights one charted destination for you. **View target** centres on it. The sender or an authorised admin can **Recall swarm** to request a return. If enabled, **Cancel order** releases the bugs immediately where they are. Neither resets the cooldown.
+Open **Orders** again to check progress and your last five outcomes. Bug Manager checks each active order once a second and spreads the checks out across teams. **Map pin** highlights one charted destination for you. **View target** centres on it. The sender or an authorised admin can **Recall swarm** to request a return. If enabled, **Cancel order** releases the bugs immediately where they are. Neither resets the cooldown.
 
 Survivors try to return home when time runs out. Combat, blocked paths or timeouts can end a mission early. Escort also requests a return if you disconnect, leave the surface or go out of range.
 
@@ -191,7 +191,7 @@ To pause tracking for everyone and remove Bug Manager’s markers, use `/bug-map
 <details>
 <summary><strong>Testing and performance</strong></summary>
 
-**1.6.0 pre-release** passed local upgrades from 1.3.19, 1.4.0 and 1.5.0, including a separate 1.5.0 save with an active order. One graphical client exercised all six orders and the team controls with Bug API 1.1.0. Simultaneous players and sustained server load still need testing.
+**1.6.1 pre-release** passed a local upgrade from 1.6.0, including a save with an active order. On a 91-mod server with Bug API 1.1.1, one graphical client exercised all six orders and the permission checks. In separate load tests, 24 teams each moved or gathered 100 bugs while Bug Manager tracked 12,000 units. Simultaneous players and long sessions on a mature factory still need testing.
 
 **1.3.19** passed direct upgrades and restarts from 26 earlier versions on Factorio 2.1.25. An isolated 80-mod server upgraded from 1.3.18. In a separate session on the same profile, one graphical client kept **Icons only** through a reconnect and a server restart. Remote traitor access still worked after rejoining as a non-admin. Simultaneous clients and long-running server load remain unverified.
 

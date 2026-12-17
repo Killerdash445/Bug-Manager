@@ -341,23 +341,27 @@ local function poll(index, job, p)
   end
 end
 
-function Orders.check()
+local function check(index, job)
+  local p = game.get_player(job.player)
+  local message = poll(index, job, p)
+  if message then
+    storage.order_jobs[index] = nil
+    if p and p.force.index == job.force then
+      storage.order_previous[p.index] = { force = job.force, message = message, tick = game.tick }
+      local list = storage.order_history[p.index] or {}
+      if list.force ~= p.force.index then list = { force = p.force.index } end
+      table.insert(list, 1, L("order-log", job.id, L("orders-" .. job.action), message))
+      if #list > 5 then table.remove(list) end
+      storage.order_history[p.index] = list
+      if p.connected then p.print(message) end
+    end
+  end
+end
+
+function Orders.check(slot)
   for index, job in pairs(storage.order_jobs) do
     if not storage.order_api then return end
-    local p = game.get_player(job.player)
-    local message = poll(index, job, p)
-    if message then
-      storage.order_jobs[index] = nil
-      if p and p.force.index == job.force then
-        storage.order_previous[p.index] = { force = job.force, message = message, tick = game.tick }
-        local list = storage.order_history[p.index] or {}
-        if list.force ~= p.force.index then list = { force = p.force.index } end
-        table.insert(list, 1, L("order-log", job.id, L("orders-" .. job.action), message))
-        if #list > 5 then table.remove(list) end
-        storage.order_history[p.index] = list
-        if p.connected then p.print(message) end
-      end
-    end
+    if not slot or job.id % 12 == slot then check(index, job) end
   end
 end
 

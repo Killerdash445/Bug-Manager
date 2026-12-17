@@ -1,4 +1,13 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.6.1
+Date: 2026-12-17
+  Bugfixes:
+    - Give large Gather, Defend and Escort groups more room to arrive. The attack area and the percentage of bugs required to arrive stay the same.
+  Optimizations:
+    - Spread active swarm checks over each second to reduce server spikes when many teams have orders running. Rule changes and revocations still trigger immediate checks.
+  Changes:
+    - Recommended Bug API 1.1.1 for large groups that stop short and return early. Existing permissions and cooldowns carry over.
+---------------------------------------------------------------------------------------------------
 Version: 1.6.0
 Date: 2026-12-17
   Features:

@@ -300,9 +300,10 @@ script.on_event(
     if not Panel.event(e) then RuleEditor.field_event(e) end
   end
 )
-script.on_nth_tick(60, function()
-  Orders.check()
-  Panel.refresh_open()
+script.on_nth_tick(5, function(event)
+  local tick = event.tick % 60
+  if next(storage.order_jobs) then Orders.check(tick / 5) end
+  if tick == 0 then Panel.refresh_open() end
 end)
 script.on_event({
   ev.on_player_created,
