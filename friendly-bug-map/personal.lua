@@ -5,13 +5,16 @@ local L = require("ui-text").get
 local Icons = require("map-icons")
 local Personal = {}
 local levels = { "team", "line", "count", "icon", "auto" }
-local badges = { L("no-badges"), L("show-badges"), L("jobs-only") }
+local badges = { L("auto-badges"), L("show-badges"), L("jobs-only") }
 local filters = {}
 for _, action in ipairs(Icons.actions) do
   local title = action == "idle" and L("idle-groups") or L("orders-" .. action)
   badges[#badges + 1] = { "", Icons[action], " ", title }
   filters[#badges] = action
 end
+
+local plain = #badges + 1
+badges[plain] = L("no-badges")
 
 local styles = {
   { name = "mine_scale", key = "scale", items = { "100%", "75%", "125%" } },
@@ -25,7 +28,8 @@ function Personal.zoom(p)
 end
 
 function Personal.activity(mode, action, kind)
-  if not mode then return true end
+  if mode == plain then return true end
+  if not mode then return true, action end
   if mode == 3 and not action then return false end
   local state = kind == "bug" and (action or "idle") or nil
   if filters[mode] and filters[mode] ~= state then return false end
@@ -42,7 +46,7 @@ end
 
 local function filter_count(view)
   local count = view.minimum and 1 or 0
-  if view.jobs and view.jobs >= 3 then count = count + 1 end
+  if view.jobs and view.jobs >= 3 and view.jobs ~= plain then count = count + 1 end
   for _, category in ipairs(Rules.categories) do
     if view[category] then count = count + 1 end
   end
@@ -58,20 +62,29 @@ local function edit(p)
   return teams[id]
 end
 
-function Personal.viewer(p, policy)
+function Personal.viewer(p, policy, active)
   if policy == "locked" or not p.connected then return end
   local view = current(p)
-  if not view then return end
+  if not view and not active then return end
+  view = view or { excluded = {} }
   local level = policy ~= "filters" and view.level or nil
   local scale = policy ~= "filters" and view.scale or nil
   local alpha = policy ~= "filters" and view.alpha or nil
-  if not level and not scale and not alpha and not view.jobs and filter_count(view) == 0 then
+  if
+    not active
+    and not level
+    and not scale
+    and not alpha
+    and (not view.jobs or view.jobs == plain)
+    and filter_count(view) == 0
+  then
     return
   end
   return {
     index = p.index,
     level = level == "auto" and Personal.zoom(p) or level,
     view = view,
+    badges = view.jobs and view.jobs ~= plain,
     automatic = level == "auto",
     scale = scale,
     alpha = alpha,

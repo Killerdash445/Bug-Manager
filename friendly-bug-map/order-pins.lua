@@ -3,8 +3,7 @@ local Rules = require("rules")
 local Display = require("display")
 local L = require("ui-text").get
 local Pins = {}
-local icons =
-  { move = "↗", attack = "!", defend = "◇", patrol = "↔", gather = "+", escort = "◎" }
+local icons = require("map-icons")
 
 function Pins.clear(index)
   local pin = storage.order_pins[index]
@@ -41,6 +40,7 @@ function Pins.sync(p)
     render_mode = "chart",
     players = { p.index },
     forces = { p.force },
+    use_rich_text = true,
     text = L("pin-detail", icons[job.action], L("orders-" .. job.action), job.id),
     alignment = "center",
     vertical_alignment = "middle",

@@ -161,16 +161,50 @@ local function specification(p, req, route)
   }
 end
 
+local function preview(spec)
+  local ok, result = pcall(remote.call, "bug-api", "preview_swarm", spec)
+  if not ok or type(result) ~= "table" or result.ok ~= true then return end
+  if type(result.unit_ids) ~= "table" or #result.unit_ids > spec.max_units then return end
+  return result
+end
+
+local function unavailable(p, spec, result, matches)
+  if #matches == 0 then
+    local nearby = p.surface.find_entities_filtered {
+      type = "unit",
+      force = spec.force,
+      position = spec.position,
+      radius = spec.radius,
+      limit = 32,
+    }
+    for _, unit in ipairs(nearby) do
+      if visible(p, unit.position) then return L("recruit-type", unit.name) end
+    end
+    return L("recruit-empty", spec.force, spec.radius)
+  end
+  for _, unit in ipairs(matches) do
+    if not visible(p, unit.position) then return L("orders-visibility") end
+  end
+  if not spec.allow_wander then
+    spec.allow_wander, spec.single_wander = true, true
+    local alternative = preview(spec)
+    if alternative and #alternative.unit_ids > 0 then return L("recruit-wander") end
+  end
+  if result.truncated then return L("recruit-crowded") end
+  if type(result.eligible) == "number" and result.eligible > 0 then
+    return L("recruit-short", result.eligible, spec.min_units, spec.leave)
+  end
+  return L("recruit-busy")
+end
+
 function Orders.preview(p, req)
   local reason, route = Orders.validate(p, req)
-  if reason or not req.origin or not visible(p, req.origin) then return end
-  local spec = specification(p, req, route)
-  local ok, result = pcall(remote.call, "bug-api", "preview_swarm", spec)
-  if not ok or type(result) ~= "table" or result.ok ~= true or type(result.unit_ids) ~= "table" then
-    return
+  if reason or not req.origin or not visible(p, req.origin) then
+    return {}, reason or L("orders-visibility")
   end
-  if #result.unit_ids > spec.max_units then return end
-  if #result.unit_ids == 0 then return {} end
+  local spec = specification(p, req, route)
+  local result = preview(spec)
+  if not result then return end
   local matches = p.surface.find_entities_filtered {
     type = "unit",
     position = spec.position,
@@ -179,13 +213,14 @@ function Orders.preview(p, req)
     name = spec.names,
     limit = 256,
   }
+  if #result.unit_ids == 0 then return {}, unavailable(p, spec, result, matches) end
   local by_id, units = {}, {}
   for _, unit in ipairs(matches) do
     by_id[unit.unit_number] = unit
   end
   for _, id in ipairs(result.unit_ids) do
     local unit = by_id[id]
-    if not unit or not visible(p, unit.position) then break end
+    if not unit or not visible(p, unit.position) then return {}, L("orders-visibility") end
     units[#units + 1] = unit
   end
   return units
@@ -312,7 +347,7 @@ function Orders.send(p, req)
   end
   local result = Bridge.call("reserve_swarm", specification(p, req, route))
   if not result.ok then
-    if result.error == "insufficient_units" then return L("orders-none") end
+    if result.error == "insufficient_units" then return L("orders-none"), true end
     if result.error == "policy_owner" then return L("orders-other-mod") end
     return L("orders-failure", result.error)
   end

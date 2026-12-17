@@ -7,6 +7,7 @@ local Plan = require("order-plan")
 local limits = Plan.limits
 local Preview = require("route-preview")
 local Grants = require("order-grants")
+local Icons = require("map-icons")
 
 local function label(parent, name, caption)
   local item = parent.add { type = "label", name = name, caption = caption }
@@ -199,12 +200,15 @@ local function clear_hint(p)
   if frame then frame.destroy() end
 end
 
-local function guide(p, req, step, hint)
+local function guide(p, req, step, hint, problem)
   local frame = p.gui.left.fbm_order_hint
   if not frame then
     frame = p.gui.left.add { type = "frame", name = "fbm_order_hint", direction = "vertical" }
     label(frame, "title", "").style.font = "default-bold"
     label(frame, "instruction", "").style.maximal_width = 272
+    label(frame, "problem", "").style.maximal_width = 272
+    frame.problem.style.font_color = { 1, 0.74, 0.42 }
+    frame.add { type = "button", name = "again", caption = L("picker-again") }
     frame.add { type = "button", name = "cancel", caption = L("picker-cancel") }
   end
   local steps = req.action == "patrol" and (req.grant.stops or 2) + 1
@@ -218,6 +222,25 @@ local function guide(p, req, step, hint)
   if req.estimate then hint = L("picker-estimate", hint, req.estimate) end
   frame.title.caption = L("picker-step", L("orders-" .. req.action), step, steps)
   frame.instruction.caption = hint
+  frame.again.visible = step > 1
+  frame.problem.visible = problem ~= nil
+  frame.problem.caption = problem or ""
+end
+
+local function choose(p, req, problem)
+  req.origin, req.target, req.points, req.estimate = nil, nil, nil, nil
+  local hint = L("orders-origin", req.source, Plan.radius(req.action))
+  if not problem and not req.grant.wander then hint = L("picker-idle", hint) end
+  guide(p, req, 1, hint, problem)
+end
+
+local function draw(p, req)
+  local problem = Preview.draw(p, req)
+  if problem then
+    choose(p, req, problem)
+    return false
+  end
+  return true
 end
 
 function Controls.cancel(p)
@@ -237,7 +260,7 @@ function Controls.init()
   end
 end
 
-function Controls.start(p, source, action)
+function Controls.start(p, source, action, problem)
   local grant, reason = Orders.options(p, source)
   if not grant or not Plan.available(grant, action) or reason then
     p.print(reason or L("orders-expired"))
@@ -264,7 +287,7 @@ function Controls.start(p, source, action)
     controller = p.controller_type,
   }
   storage.order_requests[p.index] = req
-  guide(p, req, 1, L("orders-origin", source, Plan.radius(action)))
+  choose(p, req, problem)
   return true
 end
 
@@ -293,8 +316,6 @@ local function update_size(f, req)
   f.actions.send.enabled = true
   if req.blocked then
     f.warning.caption = L("approach-warning", tonumber(req.blocked) or 1)
-  elseif available == 0 then
-    f.warning.caption = L("orders-none")
   else
     f.warning.caption = L("approach-guide")
   end
@@ -334,18 +355,19 @@ local function confirm(p, req)
   row.style.vertical_align = "center"
   label(row, "title", L("dispatch-count", grant.minimum or 1, limit))
   local amount = row.add { type = "textfield", name = "amount", numeric = true }
-  amount.text = tostring(limit)
+  amount.text = tostring(req.estimate or limit)
   amount.style.width = 70
   label(f, "terms", "").style.maximal_width = width
   label(f, "warning", "").style.maximal_width = width
   local bar = f.add { type = "flow", name = "actions" }
   bar.style.horizontally_stretchable = true
   bar.add { type = "button", name = "cancel", caption = L("cancel") }
+  bar.add { type = "button", name = "again", caption = L("picker-again") }
   bar.add { type = "empty-widget" }.style.horizontally_stretchable = true
   bar.add {
     type = "button",
     name = "send",
-    caption = action,
+    caption = { "", Icons[req.action], " ", L("picker-send") },
     style = req.action == "attack" and "red_button" or "confirm_button",
   }
   update_size(f, req)
@@ -355,7 +377,7 @@ end
 
 local function review(p, req, point)
   req.target = point
-  Preview.draw(p, req)
+  if not draw(p, req) then return end
   clear_hint(p)
   p.cursor_stack.clear()
   confirm(p, req)
@@ -390,12 +412,12 @@ function Controls.selected(event)
         return
       end
     else
-      Preview.draw(p, req)
+      if not draw(p, req) then return end
       if req.action == "patrol" then
         req.points = {}
         guide(p, req, 2, L("patrol-first", req.grant.range))
       else
-        guide(p, req, 2, L("orders-target", req.grant.range))
+        guide(p, req, 2, L("target-" .. req.action, req.grant.range))
       end
       return
     end
@@ -407,7 +429,7 @@ function Controls.selected(event)
     end
     points[#points + 1] = point
     if #points < (req.grant.stops or 2) then
-      Preview.draw(p, req)
+      if not draw(p, req) then return end
       guide(p, req, 2 + #points, L("patrol-next", #points + 1, req.grant.range))
       return
     end
@@ -429,6 +451,11 @@ function Controls.click(event)
   if not req then return end
   if not req.target then
     local hint = p.gui.left.fbm_order_hint
+    if hint and event.element == hint.again and req.origin then
+      Preview.clear(req)
+      choose(p, req)
+      return true
+    end
     if hint and event.element == hint.finish and req.points and #req.points >= 2 then
       local reason = Orders.validate(p, req)
       if reason then
@@ -446,13 +473,23 @@ function Controls.click(event)
   local f = p.gui.screen.fbm_confirm_order
   if not f or not event.element.valid or event.element.parent ~= f.actions then return end
   local send = event.element == f.actions.send
+  local again = event.element == f.actions.again
   if send then
     local n = update_size(f, req)
     if not n then return true end
     req.limit = n
   end
   Controls.cancel(p)
-  if send then p.print(Orders.send(p, req)) end
+  if again then
+    Controls.start(p, req.source, req.action)
+  elseif send then
+    local message, retry = Orders.send(p, req)
+    if retry then
+      Controls.start(p, req.source, req.action, message)
+    else
+      p.print(message)
+    end
+  end
   return true
 end
 

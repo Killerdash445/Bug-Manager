@@ -1,6 +1,7 @@
 local Plan = require("order-plan")
 local Orders = require("swarm-orders")
 local Preview = {}
+local Icons = require("map-icons")
 local recruit = { 0.3, 0.95, 1 }
 local destination = { 1, 0.82, 0.28 }
 local warning = { 1, 0.32, 0.2 }
@@ -35,7 +36,7 @@ end
 
 function Preview.draw(p, req)
   Preview.clear(req)
-  local units = Orders.preview(p, req)
+  local units, problem = Orders.preview(p, req)
   req.estimate = units and #units or nil
   req.blocked = nil
   local function show(draw, params)
@@ -60,7 +61,8 @@ function Preview.draw(p, req)
   end
 
   local previous = req.origin
-  circle(previous, Plan.radius(req.action), recruit)
+  circle(previous, Plan.radius(req.action), problem and warning or recruit)
+  if problem then return problem end
   for i, unit in ipairs(units or {}) do
     if i > 32 then break end
     req.highlights[i] = circle(unit.position, 0.65, recruit)
@@ -86,18 +88,17 @@ function Preview.draw(p, req)
     local colour = blocked and warning or destination
     local rings = circle(pos, radius, colour)
     if req.action == "gather" then req.rally = rings end
-    if req.points or blocked then
-      show(rendering.draw_text, {
-        target = pos,
-        text = (blocked and "! " or "") .. i,
-        color = colour,
-        alignment = "center",
-        vertical_alignment = "middle",
-        font = "default-bold",
-        scale = 1.4,
-        scale_with_zoom = true,
-      })
-    end
+    show(rendering.draw_text, {
+      target = pos,
+      text = (blocked and "! " or "") .. (req.points and tostring(i) or Icons[req.action]),
+      use_rich_text = true,
+      color = colour,
+      alignment = "center",
+      vertical_alignment = "middle",
+      font = "default-bold",
+      scale = 1.4,
+      scale_with_zoom = true,
+    })
   end
   if req.target and req.points and #points > 2 and req.grant.laps > 1 then connect(points[1]) end
 end

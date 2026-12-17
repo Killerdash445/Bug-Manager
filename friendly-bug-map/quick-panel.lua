@@ -9,6 +9,7 @@ local RuleEditor = require("gui")
 local Markers = require("markers")
 local Traitor = require("traitor")
 local Controls = require("order-controls")
+local Icons = require("map-icons")
 local mod_gui = require("__core__/lualib/mod-gui")
 
 local Dashboard = require("dashboard")
@@ -462,7 +463,7 @@ local function fit(p, frame)
     label.style.maximal_width = inner
   end
   overview.head.team.style.maximal_width = math.floor(inner / 2)
-  b.orders.actions.order_source.style.width = math.max(80, inner - 230)
+  b.orders.actions.order_source.style.width = math.max(80, inner - 300)
   overview.head.visibility.style.maximal_width = math.floor(inner / 2) - 8
   finder.actions.group_list.style.height = math.floor(size.height / scale) < 700 and 156 or 240
   finder.group_search.style.width = inner
@@ -526,13 +527,18 @@ local function open(p, show_filters)
   local orders = section(b, "orders")
   local row = stretch(orders.add { type = "flow", name = "actions" })
   row.style.vertical_align = "center"
+  row.add { type = "label", style = "semibold_label", caption = L("orders-team") }
   add(row, "order_source", { type = "drop-down", items = {}, tooltip = L("orders-source") })
   for _, key in ipairs({ "move", "attack" }) do
-    stretch(add(row, key, { type = "button", caption = L("orders-" .. key) }))
+    stretch(
+      add(row, key, { type = "button", caption = { "", Icons[key], " ", L("orders-" .. key) } })
+    )
   end
   local extra = stretch(orders.add { type = "flow", name = "extra" })
   for _, key in ipairs({ "defend", "patrol", "gather", "escort" }) do
-    stretch(add(extra, key, { type = "button", caption = L("orders-" .. key) }))
+    stretch(
+      add(extra, key, { type = "button", caption = { "", Icons[key], " ", L("orders-" .. key) } })
+    )
   end
   orders.add { type = "label", name = "status" }.style.single_line = false
   local tools = section(b, "tools")

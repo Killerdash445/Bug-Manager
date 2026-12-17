@@ -1,4 +1,12 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.0.1
+Date: 2026-12-17
+  Changes:
+    - Show the order icon on visible, authorised groups by default. Idle groups stay plain. Use My map to change the mission filter.
+    - Match the six command buttons, single destinations and optional map pins to the group icons. Patrol stops keep their numbers.
+    - Check the swarm on the first click. Explain excluded wanderers, unit filters, busy bugs and defender requirements before choosing a destination.
+    - Choose another group directly from the picker or confirmation window. If the group becomes unavailable before dispatch, retry without spending a cooldown.
+---------------------------------------------------------------------------------------------------
 Version: 2.0.0
 Date: 2026-12-17
   Compatibility:

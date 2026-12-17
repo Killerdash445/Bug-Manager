@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="friendly-bug-map/info.json">Release candidate <strong>2.0.0</strong></a>
+  <a href="friendly-bug-map/info.json">Release candidate <strong>2.0.1</strong></a>
   &nbsp;·&nbsp; Factorio <strong>2.1</strong> (tested on <strong>2.1.25</strong>)
   &nbsp;·&nbsp; <a href="LICENSE">MIT license</a>
 </p>
@@ -25,8 +25,8 @@
 </p>
 
 > [!TIP]
-> **Installing 2.0.0**<br>
-> Bug Manager 2.0.0 requires [Bug API 1.3.0 or later](https://mods.factorio.com/mod/bug-api). Install matching versions of both mods on the server and every client. Orders, automatic defence and traitor transfers require explicit admin setup. Existing grants carry forward.
+> **Installing 2.0.1**<br>
+> Bug Manager 2.0.1 requires [Bug API 1.3.0 or later](https://mods.factorio.com/mod/bug-api). Install matching versions of both mods on the server and every client. Orders, automatic defence and traitor transfers require explicit admin setup. Existing grants carry forward.
 
 ## On the map
 
@@ -56,7 +56,7 @@ In remote view, use the **biter** in the shared mod toolbar. Your choices leave 
 
 In **My map**, choose **Automatic by zoom** for team labels up close, counts at medium distance and icons farther out. Crowded groups can drop the second line or use an icon. Open **Swarms** for the full breakdown. Set your own marker size (75–125%) and opacity (50–100%) when the team allows it.
 
-Under **Mission filter**, select **All groups with status icons**, **Active missions only**, or a single order type. A red target means Attack, a blue shield means Defend and yellow arrows mean Patrol. The grey pause icon means **Idle**. This means no Bug Manager order is visible to you. The bugs may still be moving under Factorio’s control. A marker matches if any member of the group is assigned. Its count includes the whole group.
+**Active orders are marked automatically** on groups you can view and command. In **My map → Mission filter**, choose **All groups with status icons** to include idle groups, **Hide order icons** for plain markers, or filter by mission. In remote view the rule must allow remote orders. A red target means Attack, a blue shield means Defend and yellow arrows mean Patrol. The grey pause icon means **Idle**. This means no Bug Manager order is visible to you. The bugs may still be moving under Factorio’s control. A marker matches if any member of the group is assigned. Its count includes the whole group.
 
 **Example** — Choose **Counts only** and set **Minimum group size** to **10+** to keep larger swarms visible without their names. Counts fall back to icons wherever the team hides numbers. **First line only** removes the second line of Detailed labels.
 
@@ -96,8 +96,10 @@ Select a **Source team** and untick **Show this team's markers on my map** to hi
 ### Send a swarm
 
 1. Open **Bug Manager → Orders** with an empty cursor. Choose the team whose bugs you want to use. You’ll see the commands your admin has allowed.
-2. Choose an order and click near a group of visible, idle bugs. Follow the steps on the left. Use **Cancel selection** to start again.
-3. Adjust **Send up to** and check the estimate before confirming. The game checks eligibility again when you send. Every stop and recruited bug needs live visibility on the same surface.
+2. Choose a command and **click the bugs first**. If they cannot join, the hint tells you why. Click another group without reopening the panel.
+3. Choose the destination or patrol stops. Escort uses your character. Check **Send up to**, then click **Send order**. Use **Reselect bugs** to start over. Every stop and recruit needs live visibility.
+
+**See plenty of bugs but cannot select them?** Roaming bugs can look idle. Ask an admin to check **Include wanderers** on the granting rule. Modded bugs may also need an entry under **Units → Include prototypes**. A team’s minimum and the bugs it keeps behind must both fit in the group. Existing orders and reservations stay protected.
 
 **Reading the preview** — Cyan rings show the recruitment area and up to 32 candidates. Dashed lines connect the stops in order. Gold rings show the destination or combat radius. A red ring flags a stop that looks obstructed for a sampled bug. The preview checks the stop itself. Factorio chooses the walking path, so a clear stop can still be unreachable.
 
@@ -110,7 +112,7 @@ Select a **Source team** and untick **Show this team's markers on my map** to hi
 | Patrol | Pick 2–12 stops within the admin limit. Choose **Finish route** to end selection early. The swarm waits at each stop for the configured time and repeats the route for the allowed laps. |
 | Escort | Confirm to guard your character. The target follows your character, even in remote view. |
 
-Open **Orders** again to check progress and your last five outcomes. Bug Manager checks each active order once a second and spreads the checks out across teams. **Map pin** highlights one charted destination for you. **View target** centres on it. The sender or an authorised admin can **Recall swarm** to request a return. If enabled, **Cancel order** releases the bugs immediately where they are. Neither resets the cooldown.
+Open **Orders** again to check progress and your last five outcomes. Bug Manager checks each active order once a second and spreads the checks out across teams. The command icon follows the group on its normal map marker. **Map pin** separately highlights one charted destination for you. **View target** centres on it. The sender or an authorised admin can **Recall swarm** to request a return. If enabled, **Cancel order** releases the bugs immediately where they are. Neither resets the cooldown.
 
 **Follow swarm** centres remote view on a visible member. Both the rule and your Factorio permission group must allow remote view. Losing access stops the camera following the swarm. After a loss, the sender or an admin can use **Reinforce** if enabled. A request searches within 16 tiles of the surviving group for matching, visible units. The active order shows how many replacements have joined and the total budget. A search can fail if no eligible bugs remain.
 
@@ -203,7 +205,9 @@ To pause tracking for everyone and remove Bug Manager’s markers, use `/bug-map
 <details>
 <summary><strong>Testing and performance</strong></summary>
 
-**2.0.0 release candidate** passed direct upgrades and restarts from 31 archived builds on Factorio 2.1.25, including 1.3.19. One graphical client exercised all six orders in a 91-mod game with Bug API 1.3.0. A separate short test tracked 12,000 units while 24 groups of 100 held their destinations. Simultaneous clients and sustained performance on a mature factory still need testing.
+**2.0.1** passed a fresh install and a direct upgrade from 2.0.0 with save and restart on Factorio 2.1.25. All six orders were exercised with one connected client in a 91-mod test, including groups of 100 mixed units for Gather and Defend.
+
+**2.0.0** passed direct upgrades and restarts from 31 archived builds on Factorio 2.1.25, including 1.3.19. One graphical client exercised all six orders in a 91-mod game with Bug API 1.3.0. A separate short test tracked 12,000 units while 24 groups of 100 held their destinations. Simultaneous clients and sustained performance on a mature factory still need testing.
 
 For a busy server, try **Settings → Mod settings → Map → Performance preset → Low load**. For a quieter map, reduce the team marker cap or let players choose **Counts only**. Hiding your personal overlay leaves the server’s terrain updates running.
 

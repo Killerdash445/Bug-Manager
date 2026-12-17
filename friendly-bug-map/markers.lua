@@ -25,16 +25,27 @@ function Markers.destroy(rec)
   remove(rec, "symbol")
 end
 
+local function has_orders(index, player)
+  for _, job in pairs(storage.order_jobs or {}) do
+    if job.force == index and (not player or Orders.current(player, job.source) == job) then
+      return true
+    end
+  end
+  return false
+end
+
 local function audience(force)
   local pref = storage.displays and storage.displays[force.index]
   local defaults, custom, restricted = {}, {}, false
+  local active = has_orders(force.index)
   local players = force.connected_players
   if #players == 0 then players = force.players end
   for _, p in pairs(players) do
     if storage.hidden_details[p.index] then
       restricted = true
     else
-      local viewer = Personal.viewer(p, pref and pref.policy)
+      local authorised = active and has_orders(force.index, p)
+      local viewer = Personal.viewer(p, pref and pref.policy, authorised)
       if viewer then
         custom[#custom + 1] = viewer
         restricted = true
@@ -43,7 +54,8 @@ local function audience(force)
       end
     end
   end
-  local result = { defaults = defaults, custom = custom, unrestricted = not restricted }
+  local result =
+    { active = active, defaults = defaults, custom = custom, unrestricted = not restricted }
   storage.marker_audiences[force.index] = result
   return result
 end
@@ -113,12 +125,7 @@ local function paint(rec, groups)
   end
 end
 
-local function style(groups, rec, viewer, mode)
-  local action
-  if viewer.view.jobs and rec.kind == "bug" and next(storage.order_jobs) then
-    local job = Orders.current(viewer.player, rec.source)
-    if job and job.groups and job.groups[rec.key] then action = job.action end
-  end
+local function style(groups, rec, viewer, mode, action)
   local visible, state = Personal.activity(viewer.view.jobs, action, rec.kind)
   if not visible then return end
   local icon = Icons[state]
@@ -158,12 +165,19 @@ local function update_audience(rec, viewers)
     for _, id in ipairs(viewers.defaults) do
       main[#main + 1], detail[#detail + 1] = id, id
     end
+    local source = viewers.active and rec.kind == "bug" and game.forces[rec.source]
+    local job = source and storage.order_jobs[source.index]
+    local assigned = job and job.groups and job.groups[rec.key]
     for _, viewer in ipairs(viewers.custom) do
       local mode = Personal.mode(viewer, rec)
       if mode and (rec.condensed or viewer.automatic and rec.crowded) then mode = "icon" end
-      if mode and (viewer.scale or viewer.alpha or viewer.view.jobs) then
+      local action
+      if mode and assigned and Orders.current(viewer.player, rec.source) == job then
+        action = job.action
+      end
+      if mode and (viewer.scale or viewer.alpha or viewer.badges or action) then
         groups = groups or {}
-        style(groups, rec, viewer, mode)
+        style(groups, rec, viewer, mode, action)
       elseif mode == "icon" then
         icons = icons or {}
         icons[#icons + 1] = viewer.index
@@ -192,21 +206,18 @@ end
 
 function Markers.changed()
   for index, viewers in pairs(storage.marker_audiences) do
-    for _, viewer in ipairs(viewers.custom) do
-      local p = viewer.player
-      if
-        p
-        and p.valid
-        and (
-          viewer.view.jobs and storage.order_map_dirty[index]
-          or viewer.automatic and Personal.zoom(p) ~= viewer.level
-        )
-      then
-        local force = game.forces[index]
-        if force then Markers.refresh_audience(force) end
-        break
+    local refresh = storage.order_map_dirty[index] and (viewers.active or has_orders(index))
+    if not refresh then
+      for _, viewer in ipairs(viewers.custom) do
+        local p = viewer.player
+        if viewer.automatic and p and p.valid and Personal.zoom(p) ~= viewer.level then
+          refresh = true
+          break
+        end
       end
     end
+    local force = refresh and game.forces[index]
+    if force then Markers.refresh_audience(force) end
   end
   if next(storage.order_map_dirty) then storage.order_map_dirty = {} end
 end
