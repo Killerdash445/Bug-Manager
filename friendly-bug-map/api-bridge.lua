@@ -99,6 +99,7 @@ function Bridge.connect()
   end
   local result = Bridge.call("get_capabilities")
   if not result.ok then return Bridge.pause(storage.order_error or "get_capabilities") end
+  storage.release_stragglers = result.release_stragglers == true
   storage.reinforcements = api.request_reinforcements == true
   storage.order_api = true
   storage.order_recall = api.return_swarm == true

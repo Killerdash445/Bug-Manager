@@ -70,7 +70,8 @@ function Plan.attack_radius(g, action)
 end
 
 function Plan.arrival_radius(action, count)
-  if action ~= "gather" and action ~= "defend" and action ~= "escort" then return 10 end
+  if action == "move" or action == "patrol" then return math.max(4, math.ceil(math.sqrt(count))) end
+  if action == "attack" then return 10 end
   local spacing = action == "gather" and 1.2 or 1
   return math.max(6, math.ceil(math.sqrt(count) * spacing))
 end

@@ -301,6 +301,7 @@ local function launch(p, req, op)
     end
   end
   local options = { min_survivors = 1 }
+  if storage.release_stragglers then options.release_stragglers = true end
   local g = req.grant
   if (g.replacements or 0) > 0 then
     if not storage.reinforcements then return L("new-api") end
@@ -469,6 +470,42 @@ local function follow(job, p)
   end
 end
 
+local failures = {
+  blocked_destination = "order-blocked",
+  ungenerated_destination = "order-blocked",
+  stalled = "order-stalled",
+  travel_timeout = "order-timeout",
+  timeout = "order-timeout",
+  unit_busy = "order-busy",
+  member_detached = "order-detached",
+  group_lost = "order-detached",
+  below_minimum = "order-losses",
+  below_recall = "order-losses",
+  unit_removed = "order-losses",
+  control_changed = "order-control",
+  scope_changed = "order-control",
+}
+
+local function outcome(job, op)
+  if job.cancelled then return L("order-cancelled", job.source) end
+  local plan = op.orders
+  local recall = plan and plan.recall_reason
+  local reason = op.reason or recall
+  if failures[reason] then
+    if op.reason and plan and plan.phase == "returning" then
+      return L("order-return-failed", job.source, reason)
+    end
+    return L(failures[reason], job.source)
+  end
+  if op.reason then return L("order-interrupted", job.source, op.reason) end
+  if recall == "losses" then return L("loss-return", job.source) end
+  if recall == "manual" then return L("manual-return", job.source) end
+  if op.state == "completed" and plan and (recall == "timer" or plan.completed > 0) then
+    return L("orders-finished", job.source)
+  end
+  return L("order-interrupted", job.source, reason or op.state)
+end
+
 local function poll(index, job, p)
   local result = Bridge.call("get_operation", owner, job.id)
   if result.error == "operation_not_found" then return L("orders-ended", job.source) end
@@ -485,18 +522,7 @@ local function poll(index, job, p)
     return
   end
   local plan = op.orders
-  if op.finished then
-    if job.cancelled then return L("order-cancelled", job.source) end
-    if plan and plan.recall_reason == "losses" then return L("loss-return", job.source) end
-    if plan and plan.recall_reason == "manual" then return L("manual-return", job.source) end
-    if op.state == "completed" and plan and plan.recall_reason == "timer" then
-      return L("orders-finished", job.source)
-    end
-    if op.state == "completed" and plan and plan.completed > 0 then
-      return L("orders-finished", job.source)
-    end
-    return L("orders-ended", job.source)
-  end
+  if op.finished then return outcome(job, op) end
   local route = p and p.force.index == job.force and route_for(p, job.source, job.surface)
   if not route or route.rule.orders ~= job.grant or not job.grant[job.action] then
     local cancelled = Bridge.call("cancel_operation", owner, job.id)

@@ -10,7 +10,7 @@ function Preview.clear(req)
   for _, obj in ipairs(req.drawings or {}) do
     if obj.valid then obj.destroy() end
   end
-  req.drawings, req.highlights, req.rally = {}, {}, nil
+  req.drawings, req.highlights, req.rings = {}, {}, {}
 end
 
 function Preview.size(req, limit)
@@ -20,9 +20,9 @@ function Preview.size(req, limit)
       if obj.valid then obj.visible = i <= count end
     end
   end
-  if req.rally then
-    local radius = Plan.arrival_radius("gather", count)
-    for _, obj in ipairs(req.rally) do
+  if req.rings and #req.rings > 0 then
+    local radius = Plan.arrival_radius(req.action, count)
+    for _, obj in ipairs(req.rings) do
       if obj.valid then obj.radius = radius end
     end
   end
@@ -87,7 +87,11 @@ function Preview.draw(p, req)
     if blocked then req.blocked = req.blocked or i end
     local colour = blocked and warning or destination
     local rings = circle(pos, radius, colour)
-    if req.action == "gather" then req.rally = rings end
+    if not Plan.combat(req.action) then
+      for _, obj in ipairs(rings) do
+        req.rings[#req.rings + 1] = obj
+      end
+    end
     show(rendering.draw_text, {
       target = pos,
       text = (blocked and "! " or "") .. (req.points and tostring(i) or Icons[req.action]),

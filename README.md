@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="friendly-bug-map/info.json">Release candidate <strong>2.0.1</strong></a>
+  <a href="friendly-bug-map/info.json">Release candidate <strong>2.0.2</strong></a>
   &nbsp;·&nbsp; Factorio <strong>2.1</strong> (tested on <strong>2.1.25</strong>)
   &nbsp;·&nbsp; <a href="LICENSE">MIT license</a>
 </p>
@@ -25,8 +25,8 @@
 </p>
 
 > [!TIP]
-> **Installing 2.0.1**<br>
-> Bug Manager 2.0.1 requires [Bug API 1.3.0 or later](https://mods.factorio.com/mod/bug-api). Install matching versions of both mods on the server and every client. Orders, automatic defence and traitor transfers require explicit admin setup. Existing grants carry forward.
+> **Installing 2.0.2**<br>
+> Bug Manager 2.0.2 requires [Bug API 1.3.0 or later](https://mods.factorio.com/mod/bug-api). Use **Bug API 1.3.1 or later** for improved routing and squad recovery. Install matching versions of both mods on the server and every client. Orders, automatic defence and traitor transfers require explicit admin setup. Existing grants carry forward.
 
 ## On the map
 
@@ -101,7 +101,9 @@ Select a **Source team** and untick **Show this team's markers on my map** to hi
 
 **See plenty of bugs but cannot select them?** Roaming bugs can look idle. Ask an admin to check **Include wanderers** on the granting rule. Modded bugs may also need an entry under **Units → Include prototypes**. A team’s minimum and the bugs it keeps behind must both fit in the group. Existing orders and reservations stay protected.
 
-**Reading the preview** — Cyan rings show the recruitment area and up to 32 candidates. Dashed lines connect the stops in order. Gold rings show the destination or combat radius. A red ring flags a stop that looks obstructed for a sampled bug. The preview checks the stop itself. Factorio chooses the walking path, so a clear stop can still be unreachable.
+**Reading the preview** — Cyan rings show the recruitment area and up to 32 candidates. Dashed lines connect the stops in order. Gold rings show the destination or combat radius. A red ring flags a stop that looks obstructed for a sampled bug. The preview checks the stop itself. Factorio chooses the walking path, so a clear stop can still be unreachable. For Move and Patrol, smaller squads must get closer to each stop. The ring adjusts when you change the squad size.
+
+**If an order stops** — Check the message before trying again. For a blocked route, pick open ground with a clear approach. If too few bugs were free at departure, choose a larger group. With Bug API 1.3.1, the remaining bugs can continue if some leave and the squad still meets the rule’s limits.
 
 | Order | After choosing the bugs |
 | --- | --- |
@@ -204,6 +206,8 @@ To pause tracking for everyone and remove Bug Manager’s markers, use `/bug-map
 
 <details>
 <summary><strong>Testing and performance</strong></summary>
+
+**2.0.2** passed all six orders on Factorio 2.1.25 with Bug API 1.3.1 and one connected client in a 91-mod game. When one of 40 recruits was reassigned, 39 continued and returned if the rule allowed it. A separate 2.0.1 upgrade preserved settings and markers after restart.
 
 **2.0.1** passed a fresh install and a direct upgrade from 2.0.0 with save and restart on Factorio 2.1.25. All six orders were exercised with one connected client in a 91-mod test, including groups of 100 mixed units for Gather and Defend.
 
