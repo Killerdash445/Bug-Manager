@@ -1,4 +1,28 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.0.0
+Date: 2026-12-17
+  Compatibility:
+    - Requires Factorio 2.1.25 or later in the 2.1 series and Bug API 1.0.0 or later. Use Bug API 1.3.0 or later for all features.
+    - Before upgrading from 1.3.x, back up your save and mods. Install matching versions of Bug Manager and Bug API on the server and every client.
+    - Saved sharing rules, map preferences and traitor permissions carry over. Orders and colony controls start off on 1.3.x saves. Existing pre-release grants carry over.
+  Features:
+    - Open Orders to send eligible bugs on temporary Move, Attack, Defend, Gather, Patrol or Escort missions. Survivors try to return home afterwards.
+    - Plan patrols with 2 to 12 numbered stops. Finish the route early after the second stop or repeat it for multiple laps.
+    - Choose a group size within admin limits. Preview the recruitment area, up to 32 candidates, the route and destination radii. An exclamation mark flags a potentially blocked stop.
+    - Pin a destination, follow a visible swarm, review recent orders or recall a group. Request reinforcements after losses or enable automatic replacements within a budget.
+    - Admins can grant commands by team, direction or player and allow remote orders separately. Each source team shares one cooldown across players and surfaces.
+    - Set command presets, recruitment limits, combat behaviour and retreat thresholds. Review recent activity or recall all swarms in an emergency.
+    - Manage evolution, expansion and nest defence by team and surface. Copy profiles, check colony counts, taper growth and set expansion conditions. Native expansion continues.
+  Gui:
+    - Personal controls and Administration have separate pages. Guided setup helps admins create sharing rules. Diagnostics shows Bug API status and recovery options.
+    - My map adds zoom-based detail, marker size, opacity and mission filters. Distinct icons identify all six orders and idle groups. Crowded labels shorten or switch to icons.
+    - Active orders show progress and replacement budget usage. The optional Informatron guide has separate pages for swarm orders, sharing rules and admin controls.
+  Optimizations:
+    - Spread active order checks across each second. Build group lists only while the Swarms page is open. Adjust recruitment highlights without repeating the search.
+  Bugfixes:
+    - Follow swarm stops when remote view access is revoked. Restricted controls explain why they are unavailable.
+    - Rechecking Bug API clears outdated feature availability before reconnecting.
+---------------------------------------------------------------------------------------------------
 Version: 1.6.1
 Date: 2026-12-17
   Bugfixes:

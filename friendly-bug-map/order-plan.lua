@@ -44,8 +44,13 @@ function Plan.available(g, action)
   return g[action] == true and (action ~= "escort" or storage.order_escort)
 end
 
-function Plan.limit(g, action)
-  if action == "patrol" then return g.duration * 2 * g.laps end
+function Plan.settings(g, action)
+  local spec = g.overrides and g.overrides[action]
+  return spec and spec.limit or g.limit, spec and spec.cooldown or g.cooldown
+end
+
+function Plan.limit(g, action, stops)
+  if action == "patrol" then return g.duration * (stops or 2) * g.laps end
   return g.duration
 end
 
@@ -54,24 +59,34 @@ function Plan.radius(action)
 end
 
 function Plan.timeout(req)
-  local legs = req.action == "patrol" and 2 * req.grant.laps or 1
-  return math.min(3599, 120 * (legs + 1) + Plan.limit(req.grant, req.action))
+  local stops = req.points and #req.points or 2
+  local legs = req.action == "patrol" and stops * req.grant.laps or 1
+  return math.min(3599, 120 * (legs + 1) + Plan.limit(req.grant, req.action, stops))
+end
+
+function Plan.attack_radius(g, action)
+  local base = action == "attack" and 12 or 8
+  return math.min(24, math.max(3, base + (g.aggression or 0)))
+end
+
+function Plan.arrival_radius(action, count)
+  if action ~= "gather" and action ~= "defend" and action ~= "escort" then return 10 end
+  local spacing = action == "gather" and 1.2 or 1
+  return math.max(6, math.ceil(math.sqrt(count) * spacing))
+end
+
+function Plan.combat(action)
+  return action == "attack" or action == "escort" or action == "defend"
 end
 
 local function step(req, point, count)
   local a, g = req.action, req.grant
-  local guard = a == "escort" or a == "defend"
-  local attack = a == "attack" or guard
-  local radius = 10
-  if a == "gather" or guard then
-    local spacing = a == "gather" and 1.2 or 1
-    radius = math.max(6, math.ceil(math.sqrt(count) * spacing))
-  end
+  local attack = Plan.combat(a)
   return {
     action = attack and "attack_area" or "hold",
     destination = point,
-    radius = radius,
-    attack_radius = guard and 8 or (attack and 12 or nil),
+    radius = Plan.arrival_radius(a, count),
+    attack_radius = attack and Plan.attack_radius(g, a) or nil,
     fallback_radius = 6,
     retries = g.retries or 1,
     arrival_percent = a == "gather" and 90 or 75,
@@ -83,7 +98,12 @@ end
 function Plan.build(req, count)
   local g = req.grant
   local steps = { step(req, req.target, count) }
-  if req.waypoint then steps = { step(req, req.waypoint, count), steps[1] } end
+  if req.action == "patrol" then
+    steps = {}
+    for i, point in ipairs(req.points) do
+      steps[i] = step(req, point, count)
+    end
+  end
   local threshold = math.ceil(count * (g.retreat or 0) / 100)
   return {
     steps = steps,

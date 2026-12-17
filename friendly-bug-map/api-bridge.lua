@@ -92,15 +92,17 @@ end
 function Bridge.connect()
   storage.order_error = nil
   storage.order_api = false
+  storage.order_recall, storage.order_escort, storage.reinforcements = false, false, false
   local api = remote.interfaces[interface]
   for _, method in ipairs(required) do
     if not api or not api[method] then return Bridge.pause(method) end
   end
   local result = Bridge.call("get_capabilities")
   if not result.ok then return Bridge.pause(storage.order_error or "get_capabilities") end
+  storage.reinforcements = api.request_reinforcements == true
   storage.order_api = true
   storage.order_recall = api.return_swarm == true
-  storage.order_escort = api.redirect_guard == true
+  storage.order_escort = storage.order_recall and api.redirect_guard == true
 end
 
 return Bridge

@@ -2,15 +2,27 @@ local Text = require("ui-text")
 local L = Text.get
 local Profiles = require("team-profiles")
 local Editor = {}
+local Activity = require("activity")
+local modes = { "evolution", "expansion", "defence" }
 local fields = {
   evolution = {
     { "initial", "", 0, 100 },
     { "minimum", 0, 0, 100 },
     { "maximum", 100, 0, 100 },
+    { "taper", 0, 0, 100 },
     { "per_minute", 0, -100, 100 },
     { "per_nest_lost", 0, -100, 100 },
     { "per_pollution", 0, -100, 100 },
     { "interval", 5, 1, 3600 },
+  },
+  defence = {
+    { "limit", 8, 1, 100 },
+    { "leave", 2, 0, 155 },
+    { "radius", 32, 1, 128 },
+    { "duration", 30, 1, 300 },
+    { "cooldown", 120, 1, 3600 },
+    { "aggression", 12, 3, 24 },
+    { "retreat", 25, 0, 100 },
   },
   expansion = {
     { "interval", 60, 1, 3600 },
@@ -22,6 +34,9 @@ local fields = {
     { "min_distance", 32, 16, 256 },
     { "max_distance", 96, 16, 256 },
     { "spacing", 24, 8, 256 },
+    { "min_population", 0, 0, 999999 },
+    { "min_evolution", 0, 0, 100 },
+    { "min_pollution", 0, 0, 1000000 },
     { "population_limit", 1000, 1, 1000000 },
     { "colony_limit", 10, 1, 1000 },
     { "limit_radius", 128, 16, 512 },
@@ -78,7 +93,9 @@ local function populate(box, kind, options)
   local grid = box.inputs
   grid.clear()
   local point = options.origin or options.position or {}
-  if kind == "expansion" then
+  if kind == "defence" then
+    field(grid, "names", table.concat(options.names or {}, ", "), L("pf-names-help"))
+  elseif kind == "expansion" then
     field(grid, "spawner", options.spawner or "biter-spawner", L("pf-spawner-help"))
     field(grid, "names", table.concat(options.names or {}, ", "), L("pf-names-help"))
     field(grid, "avoid", table.concat(options.avoid_forces or {}, ", "), L("pf-avoid-help"))
@@ -98,15 +115,16 @@ local function populate(box, kind, options)
   end
   box.location_row.x.text = tostring(point.x or "")
   box.location_row.y.text = tostring(point.y or "")
-  box.wanderers.visible = kind == "expansion"
+  box.wanderers.visible = kind ~= "evolution"
+  box.location_row.visible = kind ~= "defence"
   box.wanderers.state = options.allow_wander == true
   box.reason.caption = L("pf-" .. kind .. "-hint")
-  box.location_row.title.caption = L("pf-" .. kind .. "-point")
+  if kind ~= "defence" then box.location_row.title.caption = L("pf-" .. kind .. "-point") end
 end
 
 local function load(p, box)
   local force, surface = scope(p, box)
-  local kind = box.scope.mode.selected_index == 1 and "evolution" or "expansion"
+  local kind = modes[box.scope.mode.selected_index] or "evolution"
   local tags = { kind = kind, revision = storage.profile_revision }
   local info, reason
   if force then
@@ -118,7 +136,10 @@ local function load(p, box)
   box.review.visible = false
   box.commands.save.caption = L("pf-review")
   box.commands.stop.caption = L("pf-stop")
-  box.commands.stop.visible = info and info[kind] ~= nil or false
+  local record = storage.team_profiles[tags.key]
+  box.commands.stop.visible = info ~= nil
+    and (info[kind] ~= nil or record ~= nil and record[kind] ~= nil)
+  box.templates.visible = info ~= nil
   box.commands.save.visible = info ~= nil
   box.inputs.visible = info ~= nil
   box.location_row.visible = info ~= nil
@@ -143,7 +164,31 @@ local function load(p, box)
     )
   end
   box.status.caption = status
-  local record = storage.team_profiles[tags.key]
+  local origin = record and record.expansion and record.expansion.origin
+  if not origin and surface == p.surface then origin = p.position end
+  if origin then
+    local function count(type)
+      return surface.count_entities_filtered {
+        force = force,
+        position = origin,
+        radius = 128,
+        type = type,
+        limit = 10001,
+      }
+    end
+    local units = count("unit")
+    local nests = count("unit-spawner")
+    box.status.caption = L(
+      "pf-census",
+      status,
+      units > 10000 and "10000+" or units,
+      nests > 10000 and "10000+" or nests,
+      record and record.defences or 0
+    )
+  end
+  if record and record.defence then
+    box.status.caption = L("pf-defending", box.status.caption, record.reason or "—")
+  end
   populate(box, kind, record and record[kind] or {})
 end
 
@@ -164,9 +209,12 @@ function Editor.build(p, admin)
   world.tooltip = L("pf-world")
   choices(team, game.forces)
   choices(world, game.surfaces, p.surface.name)
-  mode.items = { L("pf-evolution"), L("pf-expansion") }
+  mode.items = { L("pf-evolution"), L("pf-expansion"), L("pf-defence") }
   mode.selected_index = 1
   add(box, "label", "status", "")
+  local templates = box.add { type = "flow", name = "templates" }
+  add(templates, "button", "copy_settings", L("copy-settings")).tooltip = L("copy-help")
+  add(templates, "button", "paste_settings", L("paste-settings")).tooltip = L("copy-help")
   add(box, "label", "reason", "")
   local location = box.add { type = "flow", name = "location_row" }
   location.style.vertical_align = "center"
@@ -227,7 +275,17 @@ local function read(box, force, surface)
       options[key] = value
     end
   end
-  if kind == "expansion" or options.per_pollution ~= 0 then
+  if kind == "defence" then
+    options.names = csv(grid.names.text)
+    if options.names and #options.names > 64 then return nil, L("orders-types") end
+    for _, name in ipairs(options.names or {}) do
+      local proto = prototypes.entity[name]
+      if not proto or proto.type ~= "unit" then return nil, L("pf-bug-invalid", name) end
+    end
+    options.allow_wander = box.wanderers.state
+    signature[#signature + 1] = grid.names.text
+    signature[#signature + 1] = options.allow_wander
+  elseif kind == "expansion" or options.per_pollution ~= 0 then
     local x, y = tonumber(box.location_row.x.text), tonumber(box.location_row.y.text)
     if
       not x
@@ -272,6 +330,15 @@ local function read(box, force, surface)
   then
     return nil, L("pf-bounds")
   end
+  if kind == "expansion" and options.min_population >= options.population_limit then
+    return nil, L("pf-bounds")
+  end
+  if not storage.reinforcements then
+    for _, key in ipairs({ "taper", "min_population", "min_evolution", "min_pollution" }) do
+      if (options[key] or 0) > 0 then return nil, L("new-api") end
+      options[key] = nil
+    end
+  end
   return options, nil, signature
 end
 
@@ -306,6 +373,11 @@ local function apply(p, box, stop)
   end
   local result, reason = Profiles.change(force, surface, tags.kind, options)
   if not result then return reason end
+  Activity.log(
+    p,
+    stop and "stop" or "profile",
+    L("profile-place", L("pf-" .. tags.kind), force.name, surface.name)
+  )
   load(p, box)
   return L(stop and "pf-stopped" or "pf-saved", force.name, surface.name)
 end
@@ -316,6 +388,39 @@ function Editor.event(p, box, el, event)
     load(p, box)
   elseif event.name ~= defines.events.on_gui_click then
     return false
+  elseif el == box.templates.copy_settings or el == box.templates.paste_settings then
+    local force, surface = scope(p, box)
+    if not force or not box.inputs.visible or box.tags.revision ~= storage.profile_revision then
+      box.result.caption = L("pf-stale")
+      return true
+    end
+    local tools = box.templates
+    if el == tools.copy_settings then
+      local values = {}
+      for _, input in pairs(box.inputs.children) do
+        if input.type == "textfield" and input.name ~= "initial" then
+          values[input.name] = input.text
+        end
+      end
+      tools.tags = { kind = box.tags.kind, values = values, wander = box.wanderers.state }
+      box.result.caption = L("copied")
+    elseif tools.tags.kind ~= box.tags.kind then
+      box.result.caption = L("copy-first")
+    else
+      for key, value in pairs(tools.tags.values) do
+        box.inputs[key].text = value
+      end
+      box.wanderers.state = tools.tags.wander
+      if box.inputs.initial then box.inputs.initial.text = "" end
+      box.location_row.x.text = ""
+      box.location_row.y.text = ""
+      local tags = box.tags
+      tags.pending = nil
+      box.tags = tags
+      box.review.visible = false
+      box.commands.save.caption = L("pf-review")
+      box.result.caption = L("pasted")
+    end
   elseif el == box.commands.reload_profile then
     local team, world = box.scope.source_team, box.scope.world
     choices(team, game.forces, team.items[team.selected_index])

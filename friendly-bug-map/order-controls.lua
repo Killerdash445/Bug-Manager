@@ -5,6 +5,8 @@ local picker = "fbm-order-picker"
 
 local Plan = require("order-plan")
 local limits = Plan.limits
+local Preview = require("route-preview")
+local Grants = require("order-grants")
 
 local function label(parent, name, caption)
   local item = parent.add { type = "label", name = name, caption = caption }
@@ -55,7 +57,7 @@ function Controls.editor(box, grant)
     202
   for _, field in ipairs(limits) do
     local key, default, low, high = table.unpack(field)
-    local hint = L("orders-bounds", low, high)
+    local hint = key == "retreat" and L("retreat-hint") or L("orders-bounds", low, high)
     grid.add { type = "label", caption = L("orders-" .. key), tooltip = hint }
     local input = grid.add {
       type = "textfield",
@@ -66,6 +68,7 @@ function Controls.editor(box, grant)
     }
     input.style.width = 92
   end
+  Grants.build(section, grant)
   label(section, "help", L("orders-help"))
 end
 
@@ -91,6 +94,7 @@ function Controls.direction(box, source, receiver, reset)
   section.reverse.tooltip = section.reverse.caption
   section.settings.visible = section.forward.state or section.reverse.state
   section.help.visible = section.settings.visible
+  Grants.direction(section, reset or not possible)
 end
 
 function Controls.read(section, rule)
@@ -135,6 +139,8 @@ function Controls.read(section, rule)
       grant.players[name] = true
     end
   end
+  local problem = Grants.read(section, grant)
+  if problem then return problem end
   rule.orders = grant
 end
 
@@ -167,8 +173,18 @@ function Controls.refresh(p, box, choices, selected)
     if button.visible and button.parent == box.extra then box.extra.visible = true end
     local supported = Plan.available(grant, key)
     button.enabled = not reason and supported
-    button.tooltip = reason or (supported and L("orders-" .. key .. "-help") or L("escort-api"))
+    local limit, cooldown = Plan.settings(grant, key)
+    button.tooltip = reason
+      or (
+        supported and L("action-help", L("orders-" .. key .. "-help"), limit, cooldown)
+        or L("escort-api")
+      )
   end
+  local source = selected(row.order_source)
+  local current = Orders.current(p, source)
+  local remaining =
+    math.ceil(((storage.order_ready[game.forces[source].index] or 0) - game.tick) / 60)
+  if current and remaining > 0 then reason = L("active-cooldown", remaining) end
   box.status.caption = reason
     or L("orders-summary", grant.limit, grant.duration, grant.range, grant.cooldown)
 end
@@ -191,13 +207,23 @@ local function guide(p, req, step, hint)
     label(frame, "instruction", "").style.maximal_width = 272
     frame.add { type = "button", name = "cancel", caption = L("picker-cancel") }
   end
-  local steps = req.action == "patrol" and 3 or req.action == "escort" and 1 or 2
+  local steps = req.action == "patrol" and (req.grant.stops or 2) + 1
+    or req.action == "escort" and 1
+    or 2
+  if not frame.finish then
+    local finish = frame.add { type = "button", name = "finish", style = "confirm_button" }
+    finish.caption = L("patrol-finish")
+  end
+  frame.finish.visible = req.points ~= nil and #req.points >= 2
+  if req.estimate then hint = L("picker-estimate", hint, req.estimate) end
   frame.title.caption = L("picker-step", L("orders-" .. req.action), step, steps)
   frame.instruction.caption = hint
 end
 
 function Controls.cancel(p)
   clear_hint(p)
+  local req = storage.order_requests[p.index]
+  if req then Preview.clear(req) end
   storage.order_requests[p.index] = nil
   local dialog = p.gui.screen.fbm_confirm_order
   if dialog then dialog.destroy() end
@@ -230,6 +256,7 @@ function Controls.start(p, source, action)
   local req = {
     source = source,
     action = action,
+    limit = Plan.settings(grant, action),
     grant = grant,
     revision = storage.revision,
     force = p.force.index,
@@ -249,6 +276,40 @@ function Controls.cursor_changed(event)
   end
 end
 
+local function update_size(f, req)
+  local n = tonumber(f.size_row.amount.text)
+  local grant = req.grant
+  local max, cooldown = Plan.settings(grant, req.action)
+  local min = grant.minimum or 1
+  if not n or n % 1 ~= 0 or n < min or n > max then
+    f.warning.caption = L("orders-bad-value", L("orders-limit"), min, max)
+    f.actions.send.enabled = false
+    return
+  end
+  local available = Preview.size(req, n)
+  local stops = req.points and #req.points
+  local duration = Plan.limit(grant, req.action, stops)
+  f.terms.caption = L("dispatch-terms", available or "?", duration, cooldown)
+  f.actions.send.enabled = true
+  if req.blocked then
+    f.warning.caption = L("approach-warning", tonumber(req.blocked) or 1)
+  elseif available == 0 then
+    f.warning.caption = L("orders-none")
+  else
+    f.warning.caption = L("approach-guide")
+  end
+  return n
+end
+
+function Controls.amount(event)
+  local req = storage.order_requests[event.player_index]
+  if not req or not req.target then return end
+  local f = game.get_player(event.player_index).gui.screen.fbm_confirm_order
+  if not f or event.element ~= f.size_row.amount then return end
+  update_size(f, req)
+  return true
+end
+
 local function confirm(p, req)
   local action = L("orders-" .. req.action)
   local f = p.gui.screen.add {
@@ -266,20 +327,17 @@ local function confirm(p, req)
   ).style.maximal_width =
     width
   local grant = req.grant
-  if req.waypoint then
-    local pos = req.waypoint
-    label(
-      f,
-      "via",
-      L("patrol-review", math.floor(pos.x), math.floor(pos.y), grant.laps, grant.duration)
-    ).style.maximal_width =
-      width
-  end
-  local terms = L("orders-review", grant.limit, Plan.limit(grant, req.action), grant.cooldown)
-  if req.action == "escort" then
-    terms = L("escort-review", grant.limit, grant.duration, grant.cooldown)
-  end
-  label(f, "terms", terms).style.maximal_width = width
+  local limit = Plan.settings(grant, req.action)
+  local stops = req.points and #req.points
+  if stops then label(f, "via", L("patrol-route", stops, grant.laps, grant.duration)) end
+  local row = f.add { type = "flow", name = "size_row" }
+  row.style.vertical_align = "center"
+  label(row, "title", L("dispatch-count", grant.minimum or 1, limit))
+  local amount = row.add { type = "textfield", name = "amount", numeric = true }
+  amount.text = tostring(limit)
+  amount.style.width = 70
+  label(f, "terms", "").style.maximal_width = width
+  label(f, "warning", "").style.maximal_width = width
   local bar = f.add { type = "flow", name = "actions" }
   bar.style.horizontally_stretchable = true
   bar.add { type = "button", name = "cancel", caption = L("cancel") }
@@ -290,8 +348,17 @@ local function confirm(p, req)
     caption = action,
     style = req.action == "attack" and "red_button" or "confirm_button",
   }
+  update_size(f, req)
   f.auto_center = true
   p.opened = f
+end
+
+local function review(p, req, point)
+  req.target = point
+  Preview.draw(p, req)
+  clear_hint(p)
+  p.cursor_stack.clear()
+  confirm(p, req)
 end
 
 function Controls.selected(event)
@@ -323,25 +390,29 @@ function Controls.selected(event)
         return
       end
     else
+      Preview.draw(p, req)
       if req.action == "patrol" then
+        req.points = {}
         guide(p, req, 2, L("patrol-first", req.grant.range))
       else
         guide(p, req, 2, L("orders-target", req.grant.range))
       end
       return
     end
-  elseif req.action == "patrol" and not req.waypoint then
-    req.waypoint = point
-    guide(p, req, 3, L("patrol-second", req.grant.range))
-    return
-  elseif req.waypoint and Orders.location_error(p, req.waypoint, point, req.grant) then
-    p.print(L("patrol-second", req.grant.range))
-    return
+  elseif req.points then
+    local points = req.points
+    if #points > 0 and Orders.location_error(p, points[#points], point, req.grant) then
+      p.print(L("patrol-second", req.grant.range))
+      return
+    end
+    points[#points + 1] = point
+    if #points < (req.grant.stops or 2) then
+      Preview.draw(p, req)
+      guide(p, req, 2 + #points, L("patrol-next", #points + 1, req.grant.range))
+      return
+    end
   end
-  req.target = point
-  clear_hint(p)
-  p.cursor_stack.clear()
-  confirm(p, req)
+  review(p, req, point)
 end
 
 function Controls.closed(event)
@@ -358,6 +429,16 @@ function Controls.click(event)
   if not req then return end
   if not req.target then
     local hint = p.gui.left.fbm_order_hint
+    if hint and event.element == hint.finish and req.points and #req.points >= 2 then
+      local reason = Orders.validate(p, req)
+      if reason then
+        Controls.cancel(p)
+        p.print(reason)
+        return true
+      end
+      review(p, req, req.points[#req.points])
+      return true
+    end
     if not hint or event.element ~= hint.cancel then return end
     Controls.cancel(p)
     return true
@@ -365,6 +446,11 @@ function Controls.click(event)
   local f = p.gui.screen.fbm_confirm_order
   if not f or not event.element.valid or event.element.parent ~= f.actions then return end
   local send = event.element == f.actions.send
+  if send then
+    local n = update_size(f, req)
+    if not n then return true end
+    req.limit = n
+  end
   Controls.cancel(p)
   if send then p.print(Orders.send(p, req)) end
   return true

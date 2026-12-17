@@ -14,6 +14,9 @@ local Controls = require("order-controls")
 local options = require("options")
 
 local ev = defines.events
+local Guard = require("colony-guard")
+local Preview = require("route-preview")
+script.on_load(Guard.bind)
 
 if script.active_mods.informatron then require("informatron-guide") end
 
@@ -297,13 +300,28 @@ end)
 script.on_event(
   { ev.on_gui_checked_state_changed, ev.on_gui_selection_state_changed, ev.on_gui_text_changed },
   function(e)
+    if e.name == ev.on_gui_text_changed and Controls.amount(e) then return end
     if not Panel.event(e) then RuleEditor.field_event(e) end
   end
 )
 script.on_nth_tick(5, function(event)
   local tick = event.tick % 60
+  if storage.recall_queue or next(storage.guard_jobs) then Guard.tick(tick) end
   if next(storage.order_jobs) then Orders.check(tick / 5) end
-  if tick == 0 then Panel.refresh_open() end
+  if next(storage.watching) then
+    for id in pairs(storage.watching) do
+      local p = game.get_player(id)
+      if p then
+        Orders.watch(p)
+      else
+        storage.watching[id] = nil
+      end
+    end
+  end
+  if tick == 0 then
+    Markers.changed()
+    Panel.refresh_open()
+  end
 end)
 script.on_event({
   ev.on_player_created,
@@ -316,6 +334,9 @@ script.on_event({
   ev.on_player_display_scale_changed,
 }, function(e)
   local p = game.get_player(e.player_index)
+  if e.name == ev.on_player_changed_surface or e.name == ev.on_player_controller_changed then
+    storage.order_map_dirty[p.force.index] = true
+  end
   if
     e.name == ev.on_player_changed_force
     or e.name == ev.on_player_changed_surface
@@ -329,6 +350,7 @@ script.on_event({
     e.name == ev.on_player_created
     or e.name == ev.on_player_changed_force
     or e.name == ev.on_player_joined_game
+    or e.name == ev.on_player_promoted
   then
     if e.force and e.force.valid then Markers.refresh_audience(e.force) end
     Markers.refresh_audience(p.force)
@@ -356,7 +378,10 @@ script.on_event({ ev.on_player_demoted, ev.on_player_left_game }, function(e)
   local p = game.get_player(e.player_index)
   Traitor.cancel(p)
   Controls.cancel(p)
-  if e.name == ev.on_player_demoted then Orders.check() end
+  if e.name == ev.on_player_demoted then
+    Orders.check()
+    Markers.refresh_audience(p.force)
+  end
   RuleEditor.close(p)
   if e.name == ev.on_player_demoted then Panel.sync(p) end
   if e.name == ev.on_player_left_game then
@@ -366,6 +391,8 @@ script.on_event({ ev.on_player_demoted, ev.on_player_left_game }, function(e)
 end)
 
 script.on_event(ev.on_player_removed, function(e)
+  local req = storage.order_requests[e.player_index]
+  if req then Preview.clear(req) end
   storage.order_requests[e.player_index] = nil
   Orders.check()
   Traitor.remove(e.player_index)
@@ -374,6 +401,7 @@ script.on_event(ev.on_player_removed, function(e)
   storage.player_pages[e.player_index] = nil
   storage.order_previous[e.player_index] = nil
   storage.order_history[e.player_index] = nil
+  storage.watching[e.player_index] = nil
   storage.personal_ready[e.player_index] = nil
   Pins.clear(e.player_index)
   storage.expanded_team_settings[e.player_index] = nil

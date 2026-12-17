@@ -1,0 +1,105 @@
+local Plan = require("order-plan")
+local Orders = require("swarm-orders")
+local Preview = {}
+local recruit = { 0.3, 0.95, 1 }
+local destination = { 1, 0.82, 0.28 }
+local warning = { 1, 0.32, 0.2 }
+
+function Preview.clear(req)
+  for _, obj in ipairs(req.drawings or {}) do
+    if obj.valid then obj.destroy() end
+  end
+  req.drawings, req.highlights, req.rally = {}, {}, nil
+end
+
+function Preview.size(req, limit)
+  local count = math.min(limit, req.estimate or limit)
+  for i, pair in ipairs(req.highlights or {}) do
+    for _, obj in ipairs(pair) do
+      if obj.valid then obj.visible = i <= count end
+    end
+  end
+  if req.rally then
+    local radius = Plan.arrival_radius("gather", count)
+    for _, obj in ipairs(req.rally) do
+      if obj.valid then obj.radius = radius end
+    end
+  end
+  return req.estimate and count
+end
+
+local function obstructed(p, req, unit, pos)
+  if not unit or Orders.location_error(p, req.origin, pos, req.grant) then return false end
+  return not p.surface.can_place_entity { name = unit.name, position = pos, force = unit.force }
+end
+
+function Preview.draw(p, req)
+  Preview.clear(req)
+  local units = Orders.preview(p, req)
+  req.estimate = units and #units or nil
+  req.blocked = nil
+  local function show(draw, params)
+    params.surface = p.surface
+    params.players = { p.index }
+    params.forces = { p.force }
+    local world = draw(params)
+    params.render_mode = "chart"
+    local chart = draw(params)
+    req.drawings[#req.drawings + 1] = world
+    req.drawings[#req.drawings + 1] = chart
+    return { world, chart }
+  end
+  local function circle(point, size, colour)
+    return show(rendering.draw_circle, {
+      target = point,
+      radius = size,
+      color = colour,
+      filled = false,
+      width = 2,
+    })
+  end
+
+  local previous = req.origin
+  circle(previous, Plan.radius(req.action), recruit)
+  for i, unit in ipairs(units or {}) do
+    if i > 32 then break end
+    req.highlights[i] = circle(unit.position, 0.65, recruit)
+  end
+  local function connect(pos)
+    show(rendering.draw_line, {
+      from = previous,
+      to = pos,
+      color = destination,
+      width = 2,
+      dash_length = 1,
+      gap_length = 0.6,
+    })
+    previous = pos
+  end
+  local points = req.points or (req.target and { req.target } or {})
+  local radius = Plan.combat(req.action) and Plan.attack_radius(req.grant, req.action)
+    or Plan.arrival_radius(req.action, req.estimate or req.limit)
+  for i, pos in ipairs(points) do
+    connect(pos)
+    local blocked = obstructed(p, req, units and units[1], pos)
+    if blocked then req.blocked = req.blocked or i end
+    local colour = blocked and warning or destination
+    local rings = circle(pos, radius, colour)
+    if req.action == "gather" then req.rally = rings end
+    if req.points or blocked then
+      show(rendering.draw_text, {
+        target = pos,
+        text = (blocked and "! " or "") .. i,
+        color = colour,
+        alignment = "center",
+        vertical_alignment = "middle",
+        font = "default-bold",
+        scale = 1.4,
+        scale_with_zoom = true,
+      })
+    end
+  end
+  if req.target and req.points and #points > 2 and req.grant.laps > 1 then connect(points[1]) end
+end
+
+return Preview

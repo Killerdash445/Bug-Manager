@@ -51,14 +51,8 @@ local function charted_group(force, surface, rec)
   return force.is_chunk_charted(surface, { math.floor(pos.x / 32), math.floor(pos.y / 32) })
 end
 
-local function can_search(p)
-  local permissions = p.permission_group or game.permissions.get_group(0)
-  return permissions.allows_action(defines.input_action.remote_view_surface)
-    and not p.force.get_surface_hidden(p.surface)
-end
-
 local function refresh_locate(p, body, allowed)
-  if allowed == nil then allowed = can_search(p) end
+  if allowed == nil then allowed = Orders.remote_allowed(p) end
   body.visible = allowed
   local key = selected(body.actions.group_list)
   local record = storage.tags[key]
@@ -127,7 +121,7 @@ local function group_choices(query, keys, force, surface)
 end
 
 local function show_groups(p, body, keys, cache)
-  local allowed = can_search(p)
+  local allowed = Orders.remote_allowed(p)
   if not allowed then
     choices(body.actions.group_list, { "" }, { L("choose-group") }, { "choose" })
     body.actions.group_list.enabled = false
@@ -195,6 +189,7 @@ local function panel_views(players)
         if rec.kind == "bug" then team.bugs = team.bugs + (rec.count or 1) end
         if rec.compact then team.extra = team.extra + 1 end
         if rec.symbol then team.extra = team.extra + 1 end
+        if rec.styles then team.extra = team.extra + table_size(rec.styles) end
         if rec.group then
           team.groups = team.groups + 1
           local view = team.surfaces[rec.marker.surface.index]
@@ -317,7 +312,7 @@ local function refresh(p, frame, teams)
   if home or (not page and tab == "missions") then
     Controls.refresh(p, b.orders, choices, selected)
   end
-  Dashboard.refresh(p, frame, page, tab, choices, selected, can_search(p))
+  Dashboard.refresh(p, frame, page, tab, choices, selected, Orders.remote_allowed(p))
   local tools = b.tools
   local allowed, reason
   if home then
@@ -822,7 +817,7 @@ function Panel.event(event)
       options.tags = { page = "sources" }
     end
   end
-  if Dashboard.event(p, frame, el, event, selected, can_search(p)) then
+  if Dashboard.event(p, frame, el, event, selected, Orders.remote_allowed(p)) then
     if frame.valid then
       refresh(p, frame)
       if

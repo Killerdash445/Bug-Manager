@@ -6,6 +6,19 @@ data:extend {
   },
 }
 
+for i, action in ipairs(require("map-icons").actions) do
+  data:extend {
+    {
+      type = "sprite",
+      name = "fbm-map-" .. action,
+      filename = "__friendly-bug-map__/graphics/map-orders.png",
+      size = 64,
+      x = (i - 1) * 64,
+      flags = { "gui-icon" },
+    },
+  }
+end
+
 local biter_icon = "__base__/graphics/icons/small-biter.png"
 local order_selection = {
   border_color = { 0.3, 0.9, 1 },

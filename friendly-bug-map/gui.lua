@@ -12,6 +12,8 @@ local Plan = require("order-plan")
 local RuleEditor = {}
 local root = "fbm_window"
 
+local Activity = require("activity")
+local Grants = require("order-grants")
 local function close(p)
   local f = p.gui.screen[root]
   if f then f.destroy() end
@@ -898,6 +900,10 @@ function RuleEditor.click(event, status, open_marker_panel)
     local frame = p.gui.screen[root]
     d.discard = nil
     frame.action_bar.children[1].caption = L("cancel")
+    if a == "order_preset" and el == frame.body.orders.templates.use then
+      Grants.apply(frame.body.orders)
+      return
+    end
     if frame.progress.visible then
       if a == "previous" or a == "next_step" or a == "advanced" then
         advance(frame, d, a)
@@ -961,6 +967,7 @@ function RuleEditor.click(event, status, open_marker_panel)
   else
     return
   end
+  Activity.log(p, "rule", a == "apply" and storage.rules[d.i or #storage.rules].name or r.name)
   RuleEditor.changed()
   RuleEditor.list(p)
 end

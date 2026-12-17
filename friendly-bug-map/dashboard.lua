@@ -8,6 +8,8 @@ local Performance = require("performance")
 local Pins = require("order-pins")
 local ProfileEditor = require("profile-editor")
 local Dashboard = {}
+local Guard = require("colony-guard")
+local Activity = require("activity")
 
 local player_tabs = { "home", "map", "groups", "missions", "help" }
 local admin_tabs = { "admin_home", "config", "permissions", "team_options", "sources" }
@@ -65,6 +67,10 @@ function Dashboard.build(frame, add, section)
   button(actions, add, "recall")
   button(actions, add, "pin")
   button(actions, add, "end_order")
+  local tracking = row(mission, "tracking")
+  button(tracking, add, "follow_swarm")
+  button(tracking, add, "reinforce")
+  label(mission, "detail")
   label(mission, "previous")
   label(b, "unavailable")
   local admin = b.admin
@@ -81,7 +87,10 @@ function Dashboard.build(frame, add, section)
   button(box, add, "retry")
   local perf = box.add { type = "flow", name = "tuning", direction = "vertical" }
   Performance.build(perf, add)
+  button(box, add, "recall_all")
   label(box, "result")
+  button(box, add, "logbook")
+  label(box, "activity")
 end
 
 function Dashboard.fit(frame, width)
@@ -95,7 +104,7 @@ function Dashboard.fit(frame, width)
   b.admin.dashboard.rule_index.style.width = width
 end
 
-local function mission(p, b, selected)
+local function mission(p, b, selected, allowed)
   local box = b.mission
   local source = selected(b.orders.actions.order_source)
   local job = b.orders.visible and Orders.current(p, source)
@@ -103,6 +112,8 @@ local function mission(p, b, selected)
   box.previous.visible = previous ~= nil
   if previous then box.previous.caption = L("last-mission", previous) end
   box.buttons.visible = not not job
+  box.tracking.visible = not not job
+  box.detail.visible = not not job
   box.heading.visible = not not job
   if not storage.order_api then
     box.info.caption = L("orders-api")
@@ -125,22 +136,41 @@ local function mission(p, b, selected)
       job.initial or "?",
       timer
     )
+    local navigation = job.phase == "travelling" and job.navigation
+    local route = navigation and L("route-" .. navigation) or L("route-live")
+    local budget = math.min(job.grant.replacements or 0, job.initial or 0)
+    box.detail.caption = budget > 0 and L("route-state", route, job.added or 0, budget) or route
+    box.tracking.reinforce.visible = storage.reinforcements
+        and (job.grant.replacements or 0) > 0
+        and not job.grant.automatic
+        and (p.admin or job.player == p.index)
+      or false
+    box.tracking.reinforce.enabled = (job.count or 0) < (job.initial or 0)
+      and (job.added or 0) < budget
+      and phase ~= "returning"
+    local follow = box.tracking.follow_swarm
+    follow.enabled = allowed and job.lead ~= nil and job.grant.remote == true
+    follow.tooltip = L(allowed and "hint-follow_swarm" or "finder-locked")
     local actor = not job.sender and job.player > 0 and game.get_player(job.player)
     local sender = job.sender or (actor and actor.name) or "?"
     box.heading.caption = L("job-title", source, job.id, sender)
     if job.action == "patrol" then
-      box.info.caption =
-        L("patrol-progress", box.info.caption, job.cycle or 1, job.grant.laps, job.step or 1)
+      box.info.caption = L(
+        "patrol-progress",
+        box.info.caption,
+        job.cycle or 1,
+        job.grant.laps,
+        job.step or 1,
+        job.stops or 2
+      )
     end
     box.buttons.recall.visible = Orders.can_recall(p, job)
     local pin = storage.order_pins[p.index]
     box.buttons.pin.visible = job.phase ~= "returning" and job.target ~= nil
     box.buttons.pin.toggled = pin and pin.id == job.id or false
     box.buttons.end_order.visible = job.grant.cancel == true and (p.admin or p.index == job.player)
-    box.buttons.locate_target.enabled = job.target ~= nil
-      and (p.permission_group or game.permissions.get_group(0)).allows_action(
-        defines.input_action.remote_view_surface
-      )
+    box.buttons.locate_target.enabled = allowed and job.target ~= nil
+    box.buttons.locate_target.tooltip = L(allowed and "hint-locate_target" or "finder-locked")
     box.tags = { source = source, id = job.id }
   end
 end
@@ -211,7 +241,7 @@ function Dashboard.refresh(p, frame, page, tab, choices, selected, allowed)
     for _, el in pairs(frame.player_nav.children) do
       el.toggled = el.name == tab
     end
-    if b.mission.visible then mission(p, b, selected) end
+    if b.mission.visible then mission(p, b, selected, allowed) end
     return
   end
   local admin = b.admin
@@ -230,6 +260,12 @@ function Dashboard.refresh(p, frame, page, tab, choices, selected, allowed)
   box.details.caption = summary(box, page, choices, selected)
   box.details.visible = page ~= "performance"
   box.retry.visible = page == "diagnostics"
+  box.recall_all.visible = page == "commands" and storage.order_recall == true
+  local pending = (box.recall_all.tags.until_tick or 0) > game.tick
+  box.recall_all.caption = L(pending and "confirm-recall" or "nav-recall_all")
+  box.logbook.visible = page == "diagnostics"
+  box.activity.visible = box.logbook.visible and box.logbook.toggled
+  if box.activity.visible then box.activity.caption = Activity.recent() end
   box.tuning.visible = page == "performance"
   if box.tuning.visible and not box.tuning.tags.snapshot then Performance.load(box.tuning) end
 end
@@ -253,11 +289,21 @@ function Dashboard.event(p, frame, el, event, selected, allowed)
   if event.name ~= defines.events.on_gui_click then return false end
   if el.parent == frame.player_nav and not page then
     storage.player_pages[p.index] = action
-  elseif el.parent == b.mission.buttons and b.mission.visible then
+  elseif
+    (el.parent == b.mission.buttons or el.parent == b.mission.tracking) and b.mission.visible
+  then
     local tags = b.mission.tags
     local job = Orders.current(p, tags.source)
     if not job or job.id ~= tags.id then return true end
-    if action == "pin" then
+    if action == "reinforce" then
+      p.print(Orders.reinforce(p, tags.source, tags.id))
+    elseif action == "follow_swarm" then
+      if allowed and Orders.follow(p, job) then
+        if frame.valid then frame.destroy() end
+      else
+        p.print(L("follow-unavailable"))
+      end
+    elseif action == "pin" then
       Pins.toggle(p, job)
     elseif action == "end_order" then
       p.print(Orders.stop(p, tags.source, tags.id))
@@ -298,12 +344,23 @@ function Dashboard.event(p, frame, el, event, selected, allowed)
       frame.destroy()
       Editor.open(p, i, rules_pages[page])
     end
+  elseif el == box.logbook and page == "diagnostics" then
+    el.toggled = not el.toggled
+  elseif el == box.recall_all and page == "commands" and storage.order_recall then
+    if (el.tags.until_tick or 0) > game.tick then
+      el.tags = { fbm_quick = action }
+      box.result.caption = L("recall-total", Guard.recall_all(p))
+    else
+      el.tags = { fbm_quick = action, until_tick = game.tick + 300 }
+      box.result.caption = L("recall-warning")
+    end
   elseif el == box.retry and page == "diagnostics" then
     Bridge.connect()
     Orders.check()
     box.result.caption = L(storage.order_api and "api-restored" or "orders-api")
   elseif page == "performance" and action == "save_perf" then
     box.result.caption = Performance.save(p, perf)
+    Activity.log(p, "performance", box.result.caption)
   elseif page == "performance" and (action == "defaults" or action == "reload") then
     Performance.load(perf, action == "defaults")
     box.result.caption = action == "defaults" and L("perf-pending") or ""

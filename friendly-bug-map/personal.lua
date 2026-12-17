@@ -2,8 +2,36 @@ local Display = require("display")
 local Rules = require("rules")
 local L = require("ui-text").get
 
+local Icons = require("map-icons")
 local Personal = {}
-local levels = { "team", "line", "count", "icon" }
+local levels = { "team", "line", "count", "icon", "auto" }
+local badges = { L("no-badges"), L("show-badges"), L("jobs-only") }
+local filters = {}
+for _, action in ipairs(Icons.actions) do
+  local title = action == "idle" and L("idle-groups") or L("orders-" .. action)
+  badges[#badges + 1] = { "", Icons[action], " ", title }
+  filters[#badges] = action
+end
+
+local styles = {
+  { name = "mine_scale", key = "scale", items = { "100%", "75%", "125%" } },
+  { name = "mine_alpha", key = "alpha", items = { "100%", "75%", "50%" } },
+  { name = "mine_jobs", key = "jobs", items = badges },
+}
+
+function Personal.zoom(p)
+  local zoom = p.zoom
+  return zoom < 0.035 and "icon" or zoom < 0.09 and "count" or "team"
+end
+
+function Personal.activity(mode, action, kind)
+  if not mode then return true end
+  if mode == 3 and not action then return false end
+  local state = kind == "bug" and (action or "idle") or nil
+  if filters[mode] and filters[mode] ~= state then return false end
+  return true, state
+end
+
 local minimums = { 1, 2, 5, 10, 25, 50, 100, 250, 500, 1000 }
 local policies = { "custom", "filters", "locked" }
 
@@ -14,6 +42,7 @@ end
 
 local function filter_count(view)
   local count = view.minimum and 1 or 0
+  if view.jobs and view.jobs >= 3 then count = count + 1 end
   for _, category in ipairs(Rules.categories) do
     if view[category] then count = count + 1 end
   end
@@ -34,8 +63,20 @@ function Personal.viewer(p, policy)
   local view = current(p)
   if not view then return end
   local level = policy ~= "filters" and view.level or nil
-  if not level and filter_count(view) == 0 then return end
-  return { index = p.index, level = level, view = view }
+  local scale = policy ~= "filters" and view.scale or nil
+  local alpha = policy ~= "filters" and view.alpha or nil
+  if not level and not scale and not alpha and not view.jobs and filter_count(view) == 0 then
+    return
+  end
+  return {
+    index = p.index,
+    level = level == "auto" and Personal.zoom(p) or level,
+    view = view,
+    automatic = level == "auto",
+    scale = scale,
+    alpha = alpha,
+    player = p,
+  }
 end
 
 function Personal.mode(viewer, rec)
@@ -113,6 +154,9 @@ function Personal.build(overview, options, add)
   end
   menu(controls, add, "mine_level", labels, L("view-hint"))
   menu(controls, add, "mine_minimum", sizes, L("size-hint"))
+  for _, style in ipairs(styles) do
+    menu(controls, add, style.name, style.items, L(style.name .. "-help"))
+  end
   menu(controls, add, "mine_source", {}, L("source-hint"))
   add(box, "mine_include", {
     type = "checkbox",
@@ -162,10 +206,15 @@ function Personal.refresh(p, overview, pref, sources, choices, selected)
   box.summary.tooltip = L("saved-hint")
   if not box.visible then return end
   local controls = box.controls
+  if #controls.mine_jobs.items ~= #badges then controls.mine_jobs.items = badges end
   controls.mine_level.enabled = policy == "custom"
   controls.mine_level.tooltip = L(policy == "filters" and "labels-fixed" or "view-hint")
   controls.mine_level.selected_index = index(levels, level)
   controls.mine_minimum.selected_index = index(minimums, view.minimum)
+  for _, style in ipairs(styles) do
+    controls[style.name].enabled = policy == "custom" or style.key == "jobs"
+    controls[style.name].selected_index = controls[style.name].enabled and view[style.key] or 1
+  end
   local source = controls.mine_source
   if #sources == 0 then
     choices(source, { "" }, { L("no-active-sources") })
@@ -185,8 +234,8 @@ function Personal.refresh(p, overview, pref, sources, choices, selected)
 end
 
 function Personal.change(p, event, box, action, selected)
-  local pref = Display.preferences(p.force)
-  if pref.policy == "locked" or not box.visible then return end
+  local policy = Display.preferences(p.force).policy or "custom"
+  if policy == "locked" or not box.visible then return end
   local el, ev = event.element, defines.events
   local controls = box.controls
   if event.name == ev.on_gui_click and el == box.mine_reset then
@@ -194,7 +243,17 @@ function Personal.change(p, event, box, action, selected)
     if teams then teams[p.force.index] = nil end
   elseif event.name == ev.on_gui_selection_state_changed then
     local i = el.selected_index
-    if el == controls.mine_level and levels[i] and pref.policy ~= "filters" then
+    for _, style in ipairs(styles) do
+      if
+        el == controls[style.name]
+        and style.items[i]
+        and (policy == "custom" or style.key == "jobs")
+      then
+        edit(p)[style.key] = i > 1 and i or nil
+        return true
+      end
+    end
+    if el == controls.mine_level and levels[i] and policy == "custom" then
       edit(p).level = i > 1 and levels[i] or nil
     elseif el == controls.mine_minimum and minimums[i] then
       edit(p).minimum = i > 1 and minimums[i] or nil

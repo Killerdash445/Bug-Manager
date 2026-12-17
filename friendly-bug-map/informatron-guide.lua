@@ -13,8 +13,16 @@ local pages = {
     { "direction" },
     { "outputs", "markers", "discover", "refresh" },
     { "apply" },
-    { "orders", "give_order", "order_types", "follow_order", "grant_orders", "order_limits" },
-    { "profiles", "evolution", "expansion" },
+  },
+  swarm_orders = {
+    "orders",
+    { "orders", "give_order", "order_types", "preview_order" },
+    { "progress", "follow_order", "reinforce", "return_order" },
+  },
+  team_setup = {
+    "management",
+    { "grant", "grant_orders", "order_limits", "losses" },
+    { "profiles", "evolution", "expansion", "defence" },
   },
   traitors = {
     "traitors",
@@ -84,7 +92,9 @@ remote.add_interface(mod, {
   informatron_menu = function()
     return {
       map_controls = 1,
+      swarm_orders = 1,
       sharing = 1,
+      team_setup = 1,
       traitors = 1,
       team_display = 1,
       marker_style = 1,
