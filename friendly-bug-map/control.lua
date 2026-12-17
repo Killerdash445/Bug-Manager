@@ -138,6 +138,7 @@ script.on_event(ev.on_runtime_mod_setting_changed, function(e)
     p.print(L("settings-admin"))
     return
   end
+  if storage.approved_settings[e.setting] == settings.global[e.setting].value then return end
   storage.approved_settings[e.setting] = settings.global[e.setting].value
   RuleEditor.changed()
 end)
@@ -357,6 +358,8 @@ script.on_event(ev.on_player_removed, function(e)
   Traitor.remove(e.player_index)
   storage.editors[e.player_index] = nil
   storage.quick_help[e.player_index] = nil
+  storage.player_pages[e.player_index] = nil
+  storage.order_previous[e.player_index] = nil
   storage.expanded_team_settings[e.player_index] = nil
   storage.hidden_details[e.player_index] = nil
   storage.personal_maps[e.player_index] = nil

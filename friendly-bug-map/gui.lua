@@ -6,6 +6,8 @@ local Traitor = require("traitor")
 local Orders = require("swarm-orders")
 local Controls = require("order-controls")
 
+local Summary = require("rule-summary")
+local steps = { "sharing", "outputs", "orders", "traitor", "filters", "surfaces", "review" }
 local RuleEditor = {}
 local root = "fbm_window"
 
@@ -79,6 +81,7 @@ function RuleEditor.fit(p)
     box.identity.field_name.style.width = math.max(72, width - 232)
     f.preview.style.maximal_width = width - 8
     f.error.style.maximal_width = width - 8
+    box.review.style.maximal_width = inner
     box.surface_summary.style.maximal_width = inner
     box.traitor.direction_hint.style.maximal_width = inner
     box.traitor.settings.destination.style.width = column
@@ -210,7 +213,8 @@ function RuleEditor.list(p)
   button(row, L("close"), "close")
   button(row, L("status"), "status")
   stretch(row.add { type = "empty-widget" })
-  button(row, L("add-rule"), "add").style = "confirm_button"
+  button(row, L("nav-wizard"), "wizard").style = "confirm_button"
+  button(row, L("add-rule"), "add")
   storage.editors[p.index] = { rev = storage.revision, mode = "list" }
   RuleEditor.fit(p)
 end
@@ -410,6 +414,17 @@ end
 
 local function select_page(frame, page)
   local box = frame.body
+  local wizard = frame.progress and frame.progress.visible
+  box.review.visible = page == "review"
+  if wizard then
+    frame.progress.caption = L("wizard-step", frame.tags.step, #steps, L("tab-" .. page))
+    local bar = frame.action_bar
+    bar.previous.enabled = frame.tags.step > 1
+    bar.next_step.visible = not box.review.visible
+    bar.commit.visible = box.review.visible
+    frame.preview.visible = not box.review.visible
+    frame.error.visible = false
+  end
   for _, tab in pairs(frame.navigation.children) do
     tab.toggled = tab.name == page
   end
@@ -422,6 +437,11 @@ local function select_page(frame, page)
     "outputs_title",
   }) do
     box[name].visible = page == "sharing"
+  end
+  if wizard then
+    for _, name in ipairs({ "outputs", "output_hint", "outputs_title" }) do
+      box[name].visible = page == "outputs"
+    end
   end
   box.traitor.visible = page == "traitor"
   box.orders.visible = page == "orders"
@@ -444,6 +464,8 @@ function RuleEditor.field_event(event)
   if not p.admin or not d or d.rev ~= storage.revision or d.mode ~= "edit" then return end
   local frame = p.gui.screen[root]
   local box = frame.body
+  d.discard = nil
+  frame.action_bar.children[1].caption = L("cancel")
   if el.tags.fbm_field == "preview" then
     if el == box.fields.field_source or el == box.fields.field_receiver then
       update_grant(box, d.names, true)
@@ -475,9 +497,12 @@ function RuleEditor.field_event(event)
   show_surfaces(box)
 end
 
-local function edit(p, r, i)
+local function edit(p, r, i, page, guided)
   local f = window(p, i and L("edit-title") or L("new-title"))
+  local progress = f.add { type = "label", name = "progress", style = "heading_2_label" }
+  progress.visible = guided == true
   local tabs = stretch(f.add { type = "flow", name = "navigation" })
+  tabs.visible = not guided
   tabs.style.horizontal_spacing = 2
   for _, key in ipairs({ "sharing", "orders", "traitor", "filters", "surfaces" }) do
     local tab = stretch(tabs.add {
@@ -622,8 +647,8 @@ local function edit(p, r, i)
     box.add { type = "label", name = "surface_summary", style = "semibold_caption_label" }
   surface_summary.style.single_line = false
   surface_summary.style.top_margin = 6
+  box.add { type = "label", name = "review" }.style.single_line = false
   show_filters(box)
-  select_page(f, "sharing")
   local summary = f.add { type = "label", name = "preview", style = "semibold_caption_label" }
   summary.style.single_line = false
   summary.style.top_margin = 4
@@ -635,18 +660,33 @@ local function edit(p, r, i)
   local row = action_bar(f)
   button(row, L("cancel"), "cancel")
   stretch(row.add { type = "empty-widget" })
-  button(row, L("apply"), "apply").style = "confirm_button"
+  if guided then
+    button(row, L("advanced-editor"), "advanced")
+    button(row, L("wizard-back"), "previous").name = "previous"
+    local next_step = button(row, L("wizard-next"), "next_step")
+    next_step.name = "next_step"
+    next_step.style = "confirm_button"
+    f.tags = { step = 1 }
+  end
+  local commit = button(row, L("apply"), "apply")
+  commit.name = "commit"
+  commit.style = "confirm_button"
+  select_page(f, page or "sharing")
   storage.editors[p.index] = { rev = storage.revision, mode = "edit", i = i, names = names }
   RuleEditor.fit(p)
 end
 
-function RuleEditor.add(p)
+function RuleEditor.open(p, i, page)
+  if p.admin and storage.rules[i] then edit(p, storage.rules[i], i, page) end
+end
+
+function RuleEditor.add(p, guided)
   local rule = Rules.new()
   rule.platform, rule.sandbox = Rules.option("platform"), Rules.option("sandbox")
   for _, key in ipairs(Rules.categories) do
     rule[key] = Rules.option(key)
   end
-  edit(p, rule)
+  edit(p, rule, nil, nil, guided)
 end
 
 function RuleEditor.changed(event)
@@ -771,6 +811,47 @@ local function read_rule(box, d)
   return r
 end
 
+local function advance(f, d, action)
+  local step = f.tags.step
+  if action == "advanced" then
+    f.progress.visible = false
+    f.navigation.visible = true
+    f.action_bar.previous.destroy()
+    f.action_bar.next_step.destroy()
+    f.action_bar.commit.visible = true
+    f.preview.visible = true
+    f.error.visible = false
+    select_page(f, "sharing")
+    return
+  end
+  local next_step = step + (action == "previous" and -1 or 1)
+  if not steps[next_step] then return end
+  local reason
+  if action == "next_step" then
+    local rule, err, page = read_rule(f.body, d)
+    local invalid = page or "sharing"
+    if
+      err and (err[1] == "bug-manager.radius-error" or err[1] == "bug-manager.traitor-invalid")
+    then
+      invalid = "outputs"
+    end
+    if not rule and (invalid == steps[step] or steps[next_step] == "review") then
+      reason = err
+      for i, name in ipairs(steps) do
+        if name == invalid then next_step = i end
+      end
+    elseif rule and steps[next_step] == "review" then
+      f.body.review.caption = Summary.describe(rule)
+    end
+  end
+  f.tags = { step = next_step }
+  select_page(f, steps[next_step])
+  if reason then
+    f.error.caption = reason
+    f.error.visible = true
+  end
+end
+
 function RuleEditor.click(event, status, open_marker_panel)
   local el = event.element
   if not el.valid or not el.tags.fbm or el.get_mod() ~= script.mod_name then return end
@@ -788,16 +869,41 @@ function RuleEditor.click(event, status, open_marker_panel)
   end
   if a == "marker_settings" then
     close(p)
+    storage.expanded_team_settings[p.index] = true
     open_marker_panel(p)
     return
   end
   if a == "cancel" then
+    if d.mode == "edit" and not d.discard then
+      local f = p.gui.screen[root]
+      d.discard = true
+      f.error.visible = true
+      f.error.caption = L("discard-warning")
+      el.caption = L("discard")
+      return
+    end
     RuleEditor.list(p)
     return
   end
   if d.rev ~= storage.revision then
     p.print(L("stale-list"))
     return
+  end
+  if a == "wizard" then
+    RuleEditor.add(p, true)
+    return
+  end
+  if d.mode == "edit" then
+    local frame = p.gui.screen[root]
+    d.discard = nil
+    frame.action_bar.children[1].caption = L("cancel")
+    if frame.progress.visible then
+      if a == "previous" or a == "next_step" or a == "advanced" then
+        advance(frame, d, a)
+        return
+      end
+      if a == "apply" and frame.tags.step ~= #steps then return end
+    end
   end
   local r = storage.rules[i]
   if a == "page" and d.mode == "edit" then

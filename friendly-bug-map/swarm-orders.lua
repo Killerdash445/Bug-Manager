@@ -2,33 +2,15 @@ local Rules = require("rules")
 local L = require("ui-text").get
 local Orders = {}
 
-local interface = "bug-api"
+local Bridge = require("api-bridge")
 local owner = script.mod_name
-local methods = {
-  "get_capabilities",
-  "reserve_swarm",
-  "get_unit",
-  "configure_swarm",
-  "issue_orders",
-  "get_operation",
-  "cancel_operation",
-}
-
-local function compatible()
-  if not script.active_mods[interface] then return false end
-  local api = remote.interfaces[interface]
-  for _, method in ipairs(methods) do
-    if not api or not api[method] then return false end
-  end
-  local caps = remote.call(interface, "get_capabilities")
-  return caps.ok and caps.api_version == 1
-end
 
 function Orders.init()
-  storage.order_api = compatible()
   storage.order_requests = {}
   storage.order_ready = storage.order_ready or {}
-  storage.order_jobs = storage.order_api and storage.order_jobs or {}
+  storage.order_jobs = storage.order_jobs or {}
+  storage.order_previous = storage.order_previous or {}
+  Bridge.connect()
 end
 
 function Orders.merged(event)
@@ -158,12 +140,19 @@ end
 
 local function launch(p, req, op)
   for _, id in ipairs(op.unit_ids) do
-    local result = remote.call(interface, "get_unit", id)
-    if not result.ok or not visible(p, result.unit.position) then return L("orders-visibility") end
+    local result = Bridge.call("get_unit", id)
+    if
+      not result.ok
+      or result.unit.force ~= req.source
+      or result.unit.surface ~= p.surface.name
+      or not visible(p, result.unit.position)
+    then
+      return L("orders-visibility")
+    end
   end
-  local survival = remote.call(interface, "configure_swarm", owner, op.id, { min_survivors = 1 })
+  local survival = Bridge.call("configure_swarm", owner, op.id, { min_survivors = 1 })
   if not survival.ok then return L("orders-failure", survival.error) end
-  local outcome = remote.call(interface, "issue_orders", owner, op.id, plan(req))
+  local outcome = Bridge.call("issue_orders", owner, op.id, plan(req))
   if not outcome.ok then return L("orders-failure", outcome.error) end
 end
 
@@ -173,7 +162,7 @@ function Orders.send(p, req)
   reason = Orders.location_error(p, req.origin, req.target, req.grant)
   if reason then return reason end
   local g = req.grant
-  local result = remote.call(interface, "reserve_swarm", {
+  local result = Bridge.call("reserve_swarm", {
     owner = owner,
     force = req.source,
     surface = p.surface.name,
@@ -193,13 +182,16 @@ function Orders.send(p, req)
   local op = result.operation
   reason = launch(p, req, op)
   if reason then
-    remote.call(interface, "cancel_operation", owner, op.id)
+    Bridge.call("cancel_operation", owner, op.id)
     return reason
   end
   local index = game.forces[req.source].index
   storage.order_ready[index] = game.tick + g.cooldown * 60
   storage.order_jobs[index] = {
     id = op.id,
+    target = req.target,
+    initial = op.count,
+    count = op.count,
     player = p.index,
     force = p.force.index,
     source = req.source,
@@ -210,28 +202,91 @@ function Orders.send(p, req)
   return L("orders-queued", req.source, op.count, g.cooldown)
 end
 
+function Orders.current(p, source)
+  local team = source and game.forces[source]
+  local job = team and storage.order_jobs[team.index]
+  if not job or job.force ~= p.force.index or job.surface ~= p.surface then return end
+  local route = usable(p, source)
+  if route and route.rule.orders == job.grant and job.grant[job.action] then return job end
+end
+
+function Orders.can_recall(p, job)
+  return storage.order_recall
+    and (job.player == p.index or p.admin)
+    and (job.phase == "travelling" or job.phase == "holding" or job.phase == "attacking")
+end
+
+function Orders.recall(p, source, id)
+  local job = Orders.current(p, source)
+  if not job or job.id ~= id or not Orders.can_recall(p, job) then return L("orders-expired") end
+  local result = Bridge.call("return_swarm", owner, id)
+  if not result.ok then return L("orders-failure", result.error) end
+  job.phase = "returning"
+  job.until_tick = nil
+  return L("recall-requested", source)
+end
+
+local function poll(index, job, p)
+  local result = Bridge.call("get_operation", owner, job.id)
+  if result.error == "operation_not_found" then return L("orders-ended", job.source) end
+  if not result.ok then
+    if result.error ~= "operation_busy" then Bridge.pause("get_operation") end
+    return
+  end
+  local op = result.operation
+  if
+    op.force ~= job.source
+    or (not op.finished and job.surface.valid and op.surface ~= job.surface.name)
+  then
+    Bridge.pause("operation_scope")
+    return
+  end
+  local plan = op.orders
+  if op.finished then
+    if op.state == "completed" and plan and plan.completed > 0 then
+      return L("orders-finished", job.source)
+    end
+    return L("orders-ended", job.source)
+  end
+  local route = p and p.force.index == job.force and route_for(p, job.source, job.surface)
+  if not route or route.rule.orders ~= job.grant or not job.grant[job.action] then
+    local cancelled = Bridge.call("cancel_operation", owner, job.id)
+    if cancelled.ok or cancelled.error == "operation_ended" then
+      return L("orders-revoked", job.source)
+    end
+    if cancelled.error ~= "operation_busy" then Bridge.pause("cancel_operation") end
+    return
+  end
+  job.groups = nil
+  if storage.membership then
+    local part = job.force .. "/" .. job.surface.index .. "/" .. index .. "/bug/"
+    job.groups = {}
+    for _, id in ipairs(op.unit_ids) do
+      local key = storage.membership[part .. id]
+      if key then job.groups[key] = true end
+    end
+  end
+  job.count = op.count
+  job.initial = job.initial or op.count
+  if plan then
+    job.phase = plan.phase
+    job.deadline = plan.deadline
+    job.until_tick = plan.until_tick
+    if Bridge.point(plan.destination) then job.target = plan.destination end
+  end
+end
+
 function Orders.check()
   for index, job in pairs(storage.order_jobs) do
+    if not storage.order_api then return end
     local p = game.get_player(job.player)
-    local route = p and p.force.index == job.force and route_for(p, job.source, job.surface)
-    local message
-    if not route or route.rule.orders ~= job.grant or not job.grant[job.action] then
-      remote.call(interface, "cancel_operation", owner, job.id)
-      message = L("orders-revoked", job.source)
-    else
-      local result = remote.call(interface, "get_operation", owner, job.id)
-      local op = result.operation
-      if result.error ~= "operation_busy" and (not result.ok or op.finished) then
-        if op and op.state == "completed" and op.orders and op.orders.completed > 0 then
-          message = L("orders-finished", job.source)
-        else
-          message = L("orders-ended", job.source)
-        end
-      end
-    end
+    local message = poll(index, job, p)
     if message then
       storage.order_jobs[index] = nil
-      if p and p.connected then p.print(message) end
+      if p and p.force.index == job.force then
+        storage.order_previous[p.index] = { force = job.force, message = message, tick = game.tick }
+        if p.connected then p.print(message) end
+      end
     end
   end
 end

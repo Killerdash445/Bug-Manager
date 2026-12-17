@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="friendly-bug-map/info.json">Development version <strong>1.4.0</strong></a>
+  <a href="friendly-bug-map/info.json">Development version <strong>1.5.0</strong></a>
   &nbsp;·&nbsp; Factorio <strong>2.1</strong> (tested on <strong>2.1.25</strong>)
   &nbsp;·&nbsp; <a href="LICENSE">MIT license</a>
 </p>
@@ -25,8 +25,8 @@
 </p>
 
 > [!TIP]
-> **New in 1.4.0**<br>
-> [Bug API 1.0.0 or later](https://mods.factorio.com/mod/bug-api) is required on the server and every client. Move and Attack start disabled, including on existing sharing rules.
+> **1.5.0 · GitHub pre-release**<br>
+> [Bug API 1.0.0 or later](https://mods.factorio.com/mod/bug-api) is required on the server and every client. New rules start with orders and traitor permissions off. Existing grants carry forward. The next planned Mod Portal release is 2.0.
 
 ## On the map
 
@@ -35,11 +35,11 @@ Open **Bug Manager** beside the hotbar. If the shortcut is hidden, pin it from t
 | I want to… | Where to go | Who can use it |
 | --- | --- | --- |
 | Hide the overlay on my map | Biter button in remote view | Everyone |
-| Filter my markers | Right-click the biter or open **My map → My map filters** | When allowed by the team |
-| Find a swarm | **My map → Find a group → Locate group** | Players with map access |
-| Move a stuck bug to a hostile team | **Mark a traitor** at the top of the panel | Players authorised by a rule |
-| Choose marker styles and names | **Team display** and **Sources** | Admins |
-| Set up sharing or remote access | **Sharing rules** or `/bug-map config` | Admins |
+| Filter my markers | Right-click the biter or open **My map** | When allowed by the team |
+| Find a swarm | **Swarms → Locate group** | Players with map access |
+| Move a stuck bug to a hostile team | **Overview → Mark a traitor** | Players authorised by a rule |
+| Choose marker styles and names | **Administration → Team display** or **Sources** | Admins |
+| Set up sharing or remote access | **Administration → Sharing** or `/bug-map config` | Admins |
 
 A group labelled **Fox Swarm: 237 bugs** shows where those bugs were last seen together. The marker follows them as tracking updates. Tracking leaves the swarm’s orders alone. Nearby groups can show single-line labels on opposite sides of their map positions. At distant zoom levels, dense labels can still overlap.
 
@@ -50,18 +50,18 @@ In remote view, use the **biter** in the shared mod toolbar. Your choices leave 
 | Action | Result |
 | --- | --- |
 | Click | Toggle your overlay. A crossed-out biter means hidden. |
-| Right-click | Open **My map filters**. Changes save immediately for your current team. Use **Back to map overview** to return to the finder. |
+| Right-click | Open **My map**. Personal changes save immediately for your current team. |
 | Shift-click | Show the overlay and cycle through **Team labels**, **First line only**, **Counts only** and **Icons only** when allowed. |
 
 **Example** — Choose **Counts only** and set **Minimum group size** to **10+** to keep larger swarms visible without their names. Counts fall back to icons wherever the team hides numbers. **First line only** removes the second line of Detailed labels.
 
 Select a **Source team** and untick **Show this team's markers on my map** to hide it. Type filters keep a mixed group if any selected type matches. Its count still includes the whole group. Minimum size applies to mobile units only. **Reset my filters and labels** restores team defaults for your current team.
 
-**Find a group.** Type `/bug-map reset-ui` to open or centre your marker panel. Under **Find a group**, search by source team or its custom map name. Select a result to see the coordinates. Click **Locate group** to centre remote view on its last known charted position. Results follow the surface you’re viewing. Zoomed-in live viewing still needs normal Factorio visibility.
+**Find a group.** Type `/bug-map reset-ui` to open or centre your marker panel. Under **Swarms**, search by source team, map name or group number. Select a group to see coordinates and distance. Group numbers can change as units split or merge. Click **Locate group** to centre remote view on its last known charted position. Results follow the surface you’re viewing. Zoomed-in live viewing still needs normal Factorio visibility.
 
 <p align="center">
   <a href="docs/images/group-search.png"><img src="docs/images/group-search.png" width="900" alt="The group finder on panel-test, with Fox Swarm selected and Locate group beside it"></a><br>
-  <em>The group finder lists larger swarms first. On the minimap, the two labels sit on separate lines.</em>
+  <em>Earlier interface shown. Open Swarms in 1.5.0 for the largest groups first. On the minimap, the two labels sit on separate lines.</em>
 </p>
 
 ## Set up team sharing
@@ -69,9 +69,9 @@ Select a **Source team** and untick **Show this team's markers on my map** to hi
 > [!TIP]
 > **Just installed?** The rule list starts empty. Choose two teams that already exist in your save. One owns the bugs and the other receives their map information.
 
-1. **Open the panel as an admin.** Click **Bug Manager** beside the hotbar and choose **Add first sharing rule**. You can also open **Sharing rules** with `/bug-map config`.
+1. **Open the panel as an admin.** Click **Bug Manager** beside the hotbar and choose **Administration → Guided setup**. You can also open **Sharing rules** with `/bug-map config`.
 2. **Choose a direction.** For **Swarm → Builders**, set **Source force** to *Swarm* and **Receiving force** to *Builders*. Builders will receive information from Swarm’s eligible bugs. Tick **Share in both directions** to share the other way as well.
-3. **Choose the outputs.** Enable any combination below, check the direction and radius in the preview, then click **Apply**. Use **Sharing rules → Add rule** to track another team.
+3. **Choose the outputs.** Enable any combination below, review the optional orders, traitors, units and surfaces steps, then check the summary and click **Apply**. Use **Sharing rules → Add rule** to track another team.
 
 | Rule output | What Builders sees in this example |
 | --- | --- |
@@ -84,16 +84,20 @@ Select a **Source team** and untick **Show this team's markers on my map** to hi
   <em>The preview above Apply shows the teams, sharing direction, outputs and radius.</em>
 </p>
 
+**Administration** keeps server settings separate from personal controls. Use **Access** to review a rule, or **Swarm orders** and **Traitors** to go straight to its permissions. **Performance** edits the server’s Map settings. **Defaults** previews values until you apply them.
+
 ## Temporary orders
 
 **Admins** — Open **Sharing rules → Edit → Orders** on a rule between two friendly teams. Allow the receiving team to command the source, choose **Move**, **Attack** or both and click **Apply**. Clear **Admins only** to include ordinary teammates. Remote view is a separate permission. Two-way sharing allows a separate reverse grant.
 
-**Players** — Open **Bug Manager → My map** with an empty cursor. Pick a team, click **Move** or **Attack**, click near the swarm and then click its destination on the same surface. Review and confirm, or press **Q** while picking to cancel. Both points and the recruited bugs must be in live view.
+**Players** — Open **Bug Manager → Orders** with an empty cursor. Pick a team, click **Move** or **Attack**, click near the swarm and then click its destination on the same surface. Review and confirm, or press **Q** while picking to cancel. Both points and the recruited bugs must be in live view.
 
 | Order | What happens |
 | --- | --- |
 | Move | Travel to the destination and hold there for the configured time. |
 | Attack | Travel to the area and attack the source team's normal enemies within 12 tiles. Diplomacy stays unchanged. |
+
+Open **Orders** to see the selected team's phase, remaining bugs and time limit. **View target** centres on a charted destination. The sender or an authorised admin on the same receiving team can choose **Recall swarm**. The shared cooldown still applies.
 
 Survivors try to return to the departure area. Blocked routes, combat and timeouts can end an order early. When the order ends, Bug API releases its group. These orders never build nests or change ownership.
 
@@ -107,7 +111,7 @@ Survivors try to return to the departure area. Blocked routes, combat and timeou
 > **Confirmed transfers are permanent.** The bugs can fight back and may survive. Disabling the rule or uninstalling the mod leaves them on their new team.
 
 1. **Choose your view.** Stand near the bugs or, if remote access is enabled, centre the camera on them and zoom in. You need live visibility of every bug. A last-known marker alone is insufficient.
-2. **Select the bugs.** Clear your cursor, open **Bug Manager → Mark a traitor** and click one bug or drag around several from the same team.
+2. **Select the bugs.** Clear your cursor, open **Bug Manager → Overview → Mark a traitor** and click one bug or drag around several from the same team.
 3. **Check the count and destination.** Confirm the transfer or choose **Cancel**. Press **Q** by default to put the picker away. Changing views or surfaces cancels the selection.
 
 **For admins** — Access starts off. In **Sharing rules → Edit → Traitors**, tick the line naming the team that may act and the team whose units it may move. For an allied **enemy → player** rule, choose **player can mark enemy units as traitors** and the separate **traitor** destination. One-way sharing is enough. Two-way rules have an independent reverse permission.
@@ -139,12 +143,14 @@ Admins manage the receiving team under **Team display**. The **Personal options*
 
 ## Multiplayer and upgrades
 
+**Administration → Diagnostics** shows the installed versions, tracking and API status. If a loaded Bug API stops answering correctly, Bug Manager pauses new orders and retains saved order references and cooldowns. Check compatibility, then use **Check Bug API again**. An operation may finish while the connection is paused. A missing required mod or a startup failure still needs a matching installation or backup.
+
 Install **Bug Manager** and **Bug API 1.0.0 or later** with Factorio **2.1.25 or later in the 2.1 series**. Match versions on the server and all clients. Space Age is optional. With **Informatron 0.5.0 or later**, press **I** (default) and select **Bug Manager → Sharing** for help with orders. [Preview the in-game guide](docs/images/informatron-guide.png).
 
 <details>
 <summary><strong>Missing a swarm or seeing an old position?</strong></summary>
 
-- **Missing traitor button after reconnecting.** Use `/bug-map reset-ui` to bring the top of the panel into view. If an active grant is blocked, check the message above the tabs. If no grant appears, check the receiving team, rule direction and **Admins only** setting. **Allow remote view** requires a team grant.
+- **Missing traitor button after reconnecting.** Use `/bug-map reset-ui` and select **Overview**. If an active grant is blocked, check the message above the tabs. If no grant appears, check the receiving team, rule direction and **Admins only** setting. **Allow remote view** requires a team grant.
 
 - **Ordinary blips but no labels.** Check the biter button in remote view, then right-click and check your filters. An admin can check the server’s **Show bug markers** switch, team limits and active rules for this surface. A rule referencing a missing team waits until that team exists or the rule is edited.
 - **An empty group finder.** Check the viewed surface and clear the search. Individual-marker mode has no grouped entries to locate. The panel reports when the marker limit hides groups.
@@ -163,6 +169,8 @@ To pause tracking for everyone and remove Bug Manager’s markers, use `/bug-map
 
 <details>
 <summary><strong>Testing and performance</strong></summary>
+
+**1.5.0 pre-release** passed local upgrades from 1.3.19 and 1.4.0, including an active order on a 1.4.0 save. The test used one graphical client. Back up your world before trying a pre-release.
 
 **1.3.19** passed direct upgrades and restarts from 26 earlier versions on Factorio 2.1.25. An isolated 80-mod server upgraded from 1.3.18. In a separate session on the same profile, one graphical client kept **Icons only** through a reconnect and a server restart. Remote traitor access still worked after rejoining as a non-admin. Simultaneous clients and long-running server load remain unverified.
 

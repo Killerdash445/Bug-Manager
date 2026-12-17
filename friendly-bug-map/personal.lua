@@ -95,14 +95,11 @@ local function grid(parent, name)
 end
 
 function Personal.build(overview, options, add)
-  local button = add(overview, "my_filters", { type = "button", tooltip = L("filters-help") })
-  button.style.horizontally_stretchable = true
-  button.style.top_margin = 4
   local box =
     overview.add { type = "flow", name = "filters", direction = "vertical", visible = false }
   box.style.horizontally_stretchable = true
   box.style.vertical_spacing = 7
-  box.add { type = "label", caption = L("filter-heading"), style = "heading_2_label" }
+  box.add { type = "label", name = "summary", style = "heading_2_label" }
   local controls = grid(box, "controls")
   local labels, sizes, access = {}, {}, {}
   for i, level in ipairs(levels) do
@@ -157,17 +154,12 @@ function Personal.refresh(p, overview, pref, sources, choices, selected)
   local view = current(p) or {}
   local level = policy == "custom" and view.level or "team"
   local locked = policy == "locked"
-  overview.my_filters.enabled = not locked
   local count = filter_count(view)
   local title = L("filters-title", L("view-" .. level))
   if count > 0 then title = L("filters-active", title, count) end
   if locked then box.visible = false end
-  overview.my_filters.caption = locked and L("view-locked")
-    or box.visible and L("map-back")
-    or title
-  local hint = locked and "filters-locked" or box.visible and "saved-hint" or "filters-help"
-  overview.my_filters.tooltip = L(hint)
-  overview.my_filters.toggled = box.visible
+  box.summary.caption = title
+  box.summary.tooltip = L("saved-hint")
   if not box.visible then return end
   local controls = box.controls
   controls.mine_level.enabled = policy == "custom"

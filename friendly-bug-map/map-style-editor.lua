@@ -97,6 +97,13 @@ function Editor.refresh(options, force, source, pref)
   options.identity.enabled = field.enabled
 end
 
+function Editor.pending(options)
+  local field = options.alias_row.alias_field
+  local draft = options.identity
+  return field.tags.saved ~= nil
+    and (field.tags.saved ~= field.text or not Text.same(inputs(draft, identity), draft.tags.saved))
+end
+
 local function valid_label(value, limit)
   local _, length = value:gsub("[^\128-\191]", "")
   return length <= limit and not value:find("[%c%[%]]")

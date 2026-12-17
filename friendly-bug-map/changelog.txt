@@ -1,4 +1,14 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.5.0
+Date: 2026-12-17
+  Features:
+    - Separate personal pages and Administration. Use Overview for quick actions, My map for personal filters and Swarms for group numbers, distance and location.
+    - Orders shows the current phase, unit count, destination and time limit. The issuing player or an authorised admin can request an early return without clearing the cooldown.
+    - Guided setup reviews a sharing rule before saving. Admins can inspect access by rule, change server performance settings and check Bug API from Diagnostics.
+  Changes:
+    - Bug API remains required. Interface problems pause orders and preserve their records for recovery. Tracking and personal settings remain independent.
+    - Only build and sort group lists for open Swarms pages. Reuse the existing server order checks for progress updates.
+---------------------------------------------------------------------------------------------------
 Version: 1.4.0
 Date: 2026-12-16
   Changes:
