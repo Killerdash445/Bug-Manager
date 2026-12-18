@@ -4,6 +4,10 @@ Date: 2026-12-18
   Features:
     - Choose Column or Front for long native departures with more than 25 bugs. Admins select a profile for each source team.
     - See how many squads have left and how many bugs are in each. One order controls the entire swarm, including recall and cooldown.
+    - Set a separate guard radius and escort follow distance. A personal map pin shows the guard area and route guides for visible groups.
+    - Optionally let teammates cancel orders they can issue. Limit traitor transfers to named players independently of order permissions.
+  Bugfixes:
+    - Reject traitor transfers involving reserved bugs. Check the first matching grant even when a later rule is less restrictive.
   Compatibility:
     - Squad departures need Bug API 1.7.0. Older builds retain native movement. Existing navigation settings and permissions are unchanged.
 ---------------------------------------------------------------------------------------------------
