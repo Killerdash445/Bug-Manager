@@ -1,7 +1,9 @@
 local Bridge = {}
 local interface = "bug-api"
+local contract = 1
 local required = {
   "get_capabilities",
+  "preview_swarm",
   "reserve_swarm",
   "get_unit",
   "configure_swarm",
@@ -12,6 +14,11 @@ local required = {
 
 function Bridge.pause(method)
   storage.order_api = false
+  storage.order_recall_all = false
+  storage.order_recall, storage.order_escort, storage.reinforcements = false, false, false
+  storage.release_stragglers = false
+  storage.adaptive_travel = false
+  storage.navigation_modes = {}
   storage.order_error = method
   return { ok = false, error = "api_unavailable" }
 end
@@ -26,6 +33,24 @@ function Bridge.point(point)
     and type(point.y) == "number"
     and math.abs(point.x) <= 2000000
     and math.abs(point.y) <= 2000000
+end
+
+function Bridge.squads(report, count)
+  if type(report) ~= "table" or report.reunited ~= false then return end
+  local groups = report.groups
+  if type(groups) ~= "table" or #groups < 2 or #groups > 4 then return end
+  local sizes, sent, total = {}, 0, 0
+  for i = 1, #groups do
+    local group = groups[i]
+    if type(group) ~= "table" or not number(group.count) then return end
+    if group.started then
+      if not number(group.started) then return end
+      sent = sent + 1
+    end
+    sizes[i] = group.count
+    total = total + group.count
+  end
+  if total == count then return #sizes, sent, table.concat(sizes, " + ") end
 end
 
 local function valid(op)
@@ -64,7 +89,10 @@ function Bridge.call(method, ...)
   if result.ok == false and type(result.error) == "string" then return result end
   if result.ok ~= true then return Bridge.pause(method) end
   if method == "get_capabilities" then
-    if result.api_version ~= 1 then return Bridge.pause("api_version") end
+    if result.api_version ~= contract then return Bridge.pause("api_version") end
+    if result.features ~= nil and type(result.features) ~= "table" then
+      return Bridge.pause(method)
+    end
   elseif method == "get_unit" then
     local unit = result.unit
     if type(unit) ~= "table" or unit.id ~= (...) or not Bridge.point(unit.position) then
@@ -91,19 +119,36 @@ end
 
 function Bridge.connect()
   storage.order_error = nil
-  storage.order_api = false
-  storage.order_recall, storage.order_escort, storage.reinforcements = false, false, false
   local api = remote.interfaces[interface]
-  for _, method in ipairs(required) do
-    if not api or not api[method] then return Bridge.pause(method) end
+  if not api or not api.get_capabilities then return Bridge.pause("get_capabilities") end
+  local result = Bridge.call("get_capabilities", contract)
+  if not result.ok then
+    if storage.order_error then return result end
+    if result.error == "unsupported_api_version" then return Bridge.pause("api_version") end
+    return Bridge.pause("get_capabilities")
   end
-  local result = Bridge.call("get_capabilities")
-  if not result.ok then return Bridge.pause(storage.order_error or "get_capabilities") end
+  local function supports(method)
+    return api[method] == true and (not result.features or result.features[method] == true)
+  end
+  for _, method in ipairs(required) do
+    if not supports(method) then return Bridge.pause(method) end
+  end
+  storage.order_error = nil
   storage.release_stragglers = result.release_stragglers == true
-  storage.reinforcements = api.request_reinforcements == true
+  storage.adaptive_travel = result.adaptive_travel == true
+  local modes = result.navigation_modes
+  local squads = result.squad_departure == true
+  storage.navigation_modes = { column = squads, front = squads }
+  if type(modes) == "table" then
+    for _, mode in ipairs({ "adaptive", "wide", "regional" }) do
+      storage.navigation_modes[mode] = modes[mode] == true
+    end
+  end
+  storage.reinforcements = supports("request_reinforcements")
   storage.order_api = true
-  storage.order_recall = api.return_swarm == true
-  storage.order_escort = storage.order_recall and api.redirect_guard == true
+  storage.order_recall = supports("return_swarm")
+  storage.order_recall_all = storage.order_recall and supports("list_operations")
+  storage.order_escort = storage.order_recall and supports("redirect_guard")
 end
 
 return Bridge

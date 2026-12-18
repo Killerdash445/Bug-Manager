@@ -20,130 +20,9 @@ local window = "fbm_quick_panel"
 local map_button = "fbm_map_visibility"
 local scope = L("team-scope")
 
-local function add(parent, action, spec)
-  spec.name = action
-  spec.tags = { fbm_quick = action }
-  return parent.add(spec)
-end
-
-local function choices(menu, keys, labels, signatures)
-  signatures = signatures or labels
-  local saved = menu.tags
-  local previous = saved.keys or {}
-  if Text.same(keys, previous) and Text.same(signatures, saved.signatures) then return end
-  local selected = previous[menu.selected_index]
-  local index = 1
-  for i, k in ipairs(keys) do
-    if k == selected then index = i end
-  end
-  menu.items = labels
-  menu.selected_index = #keys > 0 and index or 0
-  menu.tags = { fbm_quick = saved.fbm_quick, keys = keys, signatures = signatures }
-end
-
-local function selected(menu)
-  return (menu.tags.keys or {})[menu.selected_index]
-end
-
-local function charted_group(force, surface, rec)
-  if not rec or not rec.group or not rec.marker.valid then return false end
-  if rec.force ~= force or rec.marker.surface ~= surface then return false end
-  local pos = rec.position
-  return force.is_chunk_charted(surface, { math.floor(pos.x / 32), math.floor(pos.y / 32) })
-end
-
-local function refresh_locate(p, body, allowed)
-  if allowed == nil then allowed = Orders.remote_allowed(p) end
-  body.visible = allowed
-  local key = selected(body.actions.group_list)
-  local record = storage.tags[key]
-  local controller = p.controller_type
-  body.actions.locate.enabled = allowed
-    and (controller == defines.controllers.remote or controller == defines.controllers.character)
-    and charted_group(p.force, p.surface, record)
-  body.selection.visible = body.actions.locate.enabled
-  if body.selection.visible then
-    local pos = record.position
-    local detail = record.breakdown or record.label
-    if record.families then
-      local parts = {}
-      for _, family in ipairs({ "biters", "spitters", "other" }) do
-        if record.families[family] then
-          parts[#parts + 1] = L("map-" .. family, record.families[family])
-        end
-      end
-      detail = Text.join(parts, " · ")
-    end
-    local coordinates = L("position", math.floor(pos.x), math.floor(pos.y))
-    body.selection.caption = detail and detail ~= "" and L("pair", coordinates, detail)
-      or coordinates
-    local dx, dy = pos.x - p.position.x, pos.y - p.position.y
-    local distance = math.floor(math.sqrt(dx * dx + dy * dy))
-    local job = record.source and Orders.current(p, record.source)
-    local mission = job and job.groups and job.groups[key]
-    local activity = mission and L("orders-" .. job.action) or ""
-    body.selection.caption = L("swarm-detail", body.selection.caption, distance, activity)
-    return record
-  end
-end
-
-local function group_choices(query, keys, force, surface)
-  local aliases = Display.preferences(force).aliases
-  local result = { keys = { "" }, labels = { L("choose-group") }, signatures = { "choose" } }
-  for _, key in ipairs(keys) do
-    local rec = storage.tags[key]
-    if charted_group(force, surface, rec) then
-      local source = rec.source or ""
-      local alias = aliases[source] or source
-      local id = key:match("/g?(%d+)$") or tostring(rec.marker.id)
-      if
-        query == ""
-        or query == id
-        or query == "#" .. id
-        or (rec.kind or "bug"):find(query, 1, true)
-        or source:lower():find(query, 1, true)
-        or alias:lower():find(query, 1, true)
-      then
-        local kind = rec.kind or "bug"
-        local sig = alias .. "\0" .. kind .. "\0" .. tostring(rec.count)
-        local size = rec.count and L("count-" .. kind, rec.count) or L("pending-count")
-        local index = #result.keys + 1
-        result.keys[index] = key
-        result.labels[index] = L("group-number", L("group-entry", alias, size), id)
-        result.signatures[index] = sig .. "#" .. id
-      end
-    end
-  end
-  if #result.keys == 1 then
-    result.labels[1] = L(query ~= "" and "no-matches" or "no-groups")
-    result.signatures[1] = query ~= "" and "empty" or "none"
-  end
-  return result
-end
-
-local function show_groups(p, body, keys, cache)
-  local allowed = Orders.remote_allowed(p)
-  if not allowed then
-    choices(body.actions.group_list, { "" }, { L("choose-group") }, { "choose" })
-    body.actions.group_list.enabled = false
-    body.selection.caption = ""
-    refresh_locate(p, body, false)
-    return
-  end
-  local query = body.group_search.text:lower():match("^%s*(.-)%s*$")
-  local items = cache and cache[query]
-  if not items then
-    items = group_choices(query, keys, p.force, p.surface)
-    if cache then cache[query] = items end
-  end
-  choices(body.actions.group_list, items.keys, items.labels, items.signatures)
-  body.actions.group_list.enabled = #items.keys > 1
-  body.actions.visible = #items.keys > 1
-  body.empty.visible = not body.actions.visible
-  body.empty.caption = items.labels[1]
-  body.group_search.visible = #keys > 0 or query ~= ""
-  refresh_locate(p, body, true)
-end
+local UI = require("ui-controls")
+local Browser = require("swarm-browser")
+local add, selected, choices = UI.add, UI.selected, UI.choices
 
 local function tab_for(p)
   return storage.player_pages[p.index] or "home"
@@ -159,11 +38,17 @@ local function panel_views(players)
         or { total = 0, bugs = 0, groups = 0, extra = 0, surfaces = {}, sources = {} }
       local page = p.admin and storage.expanded_team_settings[p.index]
       local tab = tab_for(p)
+      if not page and (tab == "missions" or tab == "activity") and not Orders.has_access(p) then
+        if tab ~= "activity" or not Orders.history(p, true) then
+          tab = "home"
+          storage.player_pages[p.index] = tab
+        end
+      end
       if page == true or (not page and tab == "home") then count_markers = true end
       if page == true or page == "sources" or (not page and (tab == "home" or tab == "map")) then
         need_sources = true
       end
-      if not page and tab_for(p) == "groups" then
+      if not page and tab == "groups" then
         count_markers = true
         local surfaces, index = teams[id].surfaces, p.surface.index
         surfaces[index] = surfaces[index] or { rows = {} }
@@ -336,6 +221,10 @@ local function refresh(p, frame, teams)
   local hidden_details = storage.hidden_details[p.index]
   overview.personal.caption = L(hidden_details and "personal-show" or "personal-hide")
   overview.personal.tooltip = L("personal-help")
+  overview.map_quick.visible = home
+  local previous = home and storage.order_previous[p.index]
+  overview.recent.visible = previous and previous.force == p.force.index or false
+  if overview.recent.visible then overview.recent.caption = L("order-recent", previous.message) end
   if options.visible then
     local style = Display.style(p.force)
     refresh_options(options, p.force, pref, team.sources, style)
@@ -349,7 +238,7 @@ local function refresh(p, frame, teams)
     if not Text.same(search.tags.keys, view.keys) then
       search.tags = { fbm_quick = "group_search", keys = view.keys }
     end
-    show_groups(p, finder, view.keys, view.searches)
+    Browser.refresh(p, finder, view.keys, view.searches)
   end
   if not overview.visible then return end
   overview.head.team.caption = L("receiving-team", p.force.name)
@@ -440,20 +329,23 @@ local function fit(p, frame)
   local size, scale = p.display_resolution, p.display_scale
   local width = math.min(576, math.max(240, math.floor(size.width / scale) - 70))
   b.style.width = width
-  b.style.maximal_height = math.max(100, math.floor(size.height / scale) - 166)
+  local header_space = width < 536 and 204 or 166
+  b.style.maximal_height = math.max(100, math.floor(size.height / scale) - header_space)
   local inner = width - 40
   b.overview.lock_hint.style.maximal_width = inner
-  Dashboard.fit(frame, inner)
+  Dashboard.fit(frame, inner, add)
   b.overview.count.style.maximal_width = inner
   local overview, finder, options = b.overview, b.finder, b.admin.options
   for _, label in ipairs({
     overview.update,
     overview.reasons,
+    overview.recent,
     options.load_info,
     options.settings,
     options.example,
     finder.search_label,
     finder.selection,
+    finder.report,
     options.scope,
     b.traitor_notice,
     b.orders.status,
@@ -473,8 +365,9 @@ local function fit(p, frame)
   end
   actions.move.style.width, actions.attack.style.width = half, half
   overview.head.visibility.style.maximal_width = math.floor(inner / 2) - 8
-  finder.actions.group_list.style.height = math.floor(size.height / scale) < 700 and 156 or 240
+  finder.naming.personal_name.style.width = math.max(90, inner - 124)
   finder.group_search.style.width = inner
+  finder.group_filter.style.width = inner
   options.source.style.width = inner
   options.preset.style.width = inner
   options.alias_row.alias_field.style.width = math.max(80, inner - 116)
@@ -522,6 +415,12 @@ local function open(p, show_filters)
   overview.add { type = "label", name = "update" }.style.single_line = false
   overview.add { type = "label", name = "reasons" }.style.single_line = false
   stretch(add(overview, "personal", { type = "button" })).style.top_margin = 6
+  stretch(add(overview, "map_quick", {
+    type = "button",
+    caption = L("map-quick"),
+    tooltip = L("map-quick-help"),
+  }))
+  overview.add { type = "label", name = "recent" }.style.single_line = false
   if not storage.quick_help[p.index] then
     local hint = overview.add { type = "label", name = "help", caption = L("personal-hint") }
     hint.style.single_line = false
@@ -545,7 +444,9 @@ local function open(p, show_filters)
   local extra = grid("extra")
   local function command(parent, key)
     local caption = { "", Icons[key], "  ", L("command-" .. key) }
-    add(parent, key, { type = "button", caption = caption })
+    local button = add(parent, key, { type = "button", caption = caption })
+    button.style.height = 40
+    button.style.horizontal_align = "left"
   end
   command(row, "move")
   command(row, "attack")
@@ -564,26 +465,7 @@ local function open(p, show_filters)
   b.add { type = "label", name = "traitor_notice" }.style.single_line = false
 
   local finder = section(b, "finder")
-  finder.add { type = "label", name = "search_label", style = "heading_2_label" }
-  finder.add { type = "label", name = "empty" }
-  stretch(
-    add(finder, "group_search", { type = "textfield", text = "", tooltip = L("search-help") })
-  )
-  local actions = stretch(finder.add { type = "flow", name = "actions" })
-  actions.style.top_margin = 4
-  actions.style.vertical_align = "center"
-  local groups = stretch(add(actions, "group_list", {
-    type = "list-box",
-    items = {},
-    tooltip = L("group-help"),
-  }))
-  groups.style.minimal_width = 80
-  groups.style.horizontally_squashable = true
-  add(actions, "locate", { type = "button", caption = L("locate"), tooltip = L("locate-help") })
-  local selection =
-    finder.add { type = "label", name = "selection", style = "semibold_caption_label" }
-  selection.style.single_line = false
-  selection.style.top_margin = 4
+  Browser.build(finder, stretch)
 
   local options = section(admin, "options")
   local scope_label = options.add {
@@ -733,7 +615,17 @@ function Panel.sync(p, scroll_to_top)
   p.set_shortcut_available("fbm-bug-tracker", true)
   sync_map_button(p)
   local frame = p.gui.screen[window]
-  if frame and (not frame.body or not frame.body.orders) then
+  if
+    frame
+    and (
+      not frame.body
+      or not frame.body.activity
+      or not frame.body.finder.group_filter
+      or not frame.body.admin.sections
+      or not frame.body.admin.dashboard.routing.modes.column
+      or not frame.body.overview.filters.mine_direction
+    )
+  then
     frame.destroy()
     return
   end
@@ -747,6 +639,7 @@ end
 function Panel.init(replace_old_panels)
   storage.displays = storage.displays or {}
   storage.quick_help = storage.quick_help or {}
+  storage.swarm_names = storage.swarm_names or {}
   storage.player_pages = storage.player_pages or {}
   storage.expanded_team_settings = storage.expanded_team_settings or {}
   for _, p in pairs(game.players) do
@@ -853,10 +746,7 @@ function Panel.event(event)
     end
     return true
   end
-  if action == "group_search" and event.name == ev.on_gui_text_changed then
-    show_groups(p, frame.body.finder, el.tags.keys or {})
-    return true
-  end
+  if Browser.event(p, frame, event) then return true end
   if action == "order_source" and event.name == ev.on_gui_selection_state_changed then
     refresh(p, frame)
     return true
@@ -867,6 +757,7 @@ function Panel.event(event)
     if not overview.visible then return true end
     if Personal.change(p, event, overview.filters, action, selected) then
       Markers.refresh_audience(p.force)
+      Pins.sync(p)
     end
     refresh(p, frame)
     return true
@@ -874,6 +765,9 @@ function Panel.event(event)
   if event.name == ev.on_gui_click then
     if action == "close" then
       frame.destroy()
+    elseif el == frame.body.overview.map_quick and frame.body.overview.visible then
+      storage.player_pages[p.index] = "map"
+      Panel.sync(p, true)
     elseif action == "move" or action == "attack" or el.parent == frame.body.orders.extra then
       local orders = frame.body.orders
       if
@@ -891,23 +785,7 @@ function Panel.event(event)
       local source = action ~= "apply_limits" and selected(options.source) or nil
       local change = StyleEditor.apply(p, options, source, Display.preferences(p.force), action)
       if change then display_changed(p.force, change, source) end
-    elseif action == "locate" then
-      local rec = refresh_locate(p, frame.body.finder)
-      if rec then
-        p.set_controller {
-          type = defines.controllers.remote,
-          surface = rec.marker.surface,
-          position = rec.position,
-        }
-        frame.destroy()
-      else
-        refresh(p, frame)
-      end
     end
-    return true
-  end
-  if action == "group_list" and event.name == ev.on_gui_selection_state_changed then
-    refresh_locate(p, frame.body.finder)
     return true
   end
   if action == "source" or not p.admin then
@@ -943,6 +821,7 @@ function Panel.event(event)
     return true
   elseif event.name == ev.on_gui_selection_state_changed and action == "preset" then
     pref.preset = Display.names[el.selected_index] or "Server settings"
+    Markers.refresh_audience(p.force)
   else
     return true
   end

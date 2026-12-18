@@ -22,6 +22,7 @@ local pages = {
   team_setup = {
     "management",
     { "grant", "grant_orders", "order_limits", "losses" },
+    { "routing", "routing_modes", "routing_fallback" },
     { "profiles", "evolution", "expansion", "defence" },
   },
   traitors = {

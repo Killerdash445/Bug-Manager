@@ -1,4 +1,6 @@
 local Rules = require("rules")
+local Permissions = require("permissions")
+local Bridge = require("api-bridge")
 local Text = require("ui-text")
 local L = Text.get
 local Traitor = {}
@@ -29,9 +31,9 @@ function Traitor.init()
   end
 end
 
-local function permitted(p, r, source)
+local function shares(p, r, source)
   local grant = r.traitor
-  if not grant or not r.enabled or (grant.admins and not p.admin) then return false end
+  if not r.enabled or not grant then return false end
   if source == p.force.name then return false end
   return (grant.forward and r.source == source and r.receiver == p.force.name)
     or (grant.reverse and r.two and r.receiver == source and r.source == p.force.name)
@@ -95,14 +97,14 @@ local function claim_units(route, claimed)
   return found
 end
 
-function Traitor.available(p, label)
+function Traitor.available(p, label, rule)
   local lines, blocked = {}, nil
   local unavailable = selection_error(p)
   local remote_view = p.controller_type == defines.controllers.remote
   for source, routes in pairs(storage.routes) do
     local claimed
     for _, route in ipairs(routes) do
-      if route.target == p.force.name and permitted(p, route.rule, source) then
+      if route.target == p.force.name and shares(p, route.rule, source) then
         local g = route.rule.traitor
         claimed = claimed or {}
         local reason = unavailable
@@ -110,13 +112,15 @@ function Traitor.available(p, label)
           or (not claim_units(route, claimed) and L("traitor-filtered"))
           or (remote_view and g.remote ~= true and L("traitor-nearby-only"))
           or Traitor.destination_error(p.force, source, g.destination)
-        if reason then
-          blocked = blocked or L("traitor-unavailable", source, reason)
-        elseif not label then
-          return true
-        else
-          lines[#lines + 1] =
-            L("traitor-scope", source, g.destination, g.range, g.limit, g.cooldown)
+        if Permissions.allowed(g, p) and (not rule or rule == route.rule) then
+          if reason then
+            blocked = blocked or L("traitor-unavailable", source, reason)
+          elseif not label then
+            return true
+          else
+            lines[#lines + 1] =
+              L("traitor-scope", source, g.destination, g.range, g.limit, g.cooldown)
+          end
         end
       end
     end
@@ -183,7 +187,7 @@ local function validate(p, req, entity, origin)
   for _, route in ipairs(storage.routes[source] or {}) do
     if
       route.target == p.force.name
-      and permitted(p, route.rule, source)
+      and shares(p, route.rule, source)
       and Rules.surface(route.filter, entity.surface)
       and Rules.entity(route.filter, entity)
       and (route.rule.traitor.others or Rules.family(entity.name) ~= "other")
@@ -192,7 +196,9 @@ local function validate(p, req, entity, origin)
       break
     end
   end
-  if not grant or (req.grant and req.grant ~= grant) then return nil, L("traitor-denied") end
+  if not Permissions.allowed(grant, p) or req.grant and req.grant ~= grant then
+    return nil, L("traitor-denied")
+  end
   local remote_view = req.controller == defines.controllers.remote
   if remote_view and grant.remote ~= true then return nil, L("traitor-denied") end
   if dx * dx + dy * dy > grant.range ^ 2 then
@@ -201,6 +207,12 @@ local function validate(p, req, entity, origin)
   local last = storage.traitor_last[p.index]
   if last and game.tick < last + grant.cooldown * 60 then
     return nil, L("traitor-wait", math.ceil((last + grant.cooldown * 60 - game.tick) / 60))
+  end
+  local result = Bridge.call("get_unit", entity.unit_number)
+  if result.ok then
+    if result.unit.reserved ~= false then return nil, L("traitor-reserved") end
+  elseif result.error ~= "unit_not_found" then
+    return nil, L("traitor-unverified")
   end
   return grant
 end

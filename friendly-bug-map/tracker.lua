@@ -259,16 +259,17 @@ local function sample(p, e, recent, id)
   for name, o in pairs(output) do
     if not o.force then
       o.force = game.forces[name]
-      o.index = o.force.index
+      o.hidden = not o.force or o.force.get_surface_hidden(e.surface)
+      o.index = o.force and o.force.index
     end
-    if p.mark and o.marker then
+    if not o.hidden and p.mark and o.marker then
       if o.show == nil then
         local kind = e.type == "unit-spawner" and "nest" or "other"
         o.show = Display.allows(Display.preferences(o.force), e.force.name, kind)
       end
       if o.show then Groups.sample(p, e, o.force, recent, pos, o, id) end
     end
-    if p.chart then
+    if not o.hidden and p.chart then
       local fi, si = o.index, recent.surface
       if o.discover == o.refresh then
         queue_chunks(p, recent.rectangles, fi, si, pos, o.discover, "both")
@@ -283,7 +284,7 @@ end
 
 local function chart(job)
   local s, f = game.surfaces[job.surface], game.forces[job.force]
-  if not s or not f then return end
+  if not s or not f or f.get_surface_hidden(s) then return end
   local cp = { job.x, job.y }
   local known = f.is_chunk_charted(s, cp)
   if known and not job.refresh or not known and not job.discover then return end
@@ -304,6 +305,7 @@ local function apply_marker(pass, key, m)
     or e.force.name ~= m.source
     or e.surface.index ~= m.surface
     or not f
+    or f.get_surface_hidden(e.surface)
     or not matches_any(routes, e)
     or not f.is_chunk_charted(e.surface, { math.floor(m.pos.x / 32), math.floor(m.pos.y / 32) })
   then

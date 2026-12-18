@@ -4,6 +4,68 @@ local Markers = {}
 local Orders = require("swarm-orders")
 local Icons = require("map-icons")
 
+function Markers.clear_focus(index)
+  local focus = storage.swarm_focus[index]
+  if focus and focus.ring.valid then focus.ring.destroy() end
+  storage.swarm_focus[index] = nil
+end
+
+local function shown(obj, p)
+  if not obj or not obj.valid or not obj.visible then return false end
+  local players = obj.players
+  if not players or #players == 0 then return true end
+  for _, player in pairs(players) do
+    if player.index == p.index then return true end
+  end
+  return false
+end
+
+function Markers.visible(p, rec)
+  if not p or not rec or storage.hidden_details[p.index] or rec.force ~= p.force then
+    return false
+  end
+  if not rec.marker.valid or rec.marker.surface ~= p.surface or not Orders.remote_allowed(p) then
+    return false
+  end
+  if shown(rec.marker, p) or shown(rec.compact, p) or shown(rec.symbol, p) then return true end
+  for _, obj in pairs(rec.styles or {}) do
+    if shown(obj, p) then return true end
+  end
+  return false
+end
+
+function Markers.highlight(p, key)
+  Markers.clear_focus(p.index)
+  local rec = storage.tags[key]
+  if not Markers.visible(p, rec) then return end
+  local pos = rec.position
+  local chunk = { math.floor(pos.x / 32), math.floor(pos.y / 32) }
+  if not p.force.is_chunk_charted(p.surface, chunk) then return end
+  local ring = rendering.draw_circle {
+    target = pos,
+    surface = p.surface,
+    players = { p.index },
+    forces = { p.force },
+    color = { 1, 0.85, 0.2 },
+    radius = 8,
+    width = 3,
+    filled = false,
+    time_to_live = 180,
+    render_mode = "chart",
+  }
+  storage.swarm_focus[p.index] = { key = key, ring = ring }
+end
+
+local function check_focus()
+  for index, focus in pairs(storage.swarm_focus) do
+    if
+      not focus.ring.valid or not Markers.visible(game.get_player(index), storage.tags[focus.key])
+    then
+      Markers.clear_focus(index)
+    end
+  end
+end
+
 local function clear_styles(rec)
   for _, obj in pairs(rec.styles or {}) do
     if obj.valid then obj.destroy() end
@@ -37,6 +99,7 @@ end
 local function audience(force)
   local pref = storage.displays and storage.displays[force.index]
   local defaults, custom, restricted = {}, {}, false
+  local directions = false
   local active = has_orders(force.index)
   local players = force.connected_players
   if #players == 0 then players = force.players end
@@ -45,9 +108,10 @@ local function audience(force)
       restricted = true
     else
       local authorised = active and has_orders(force.index, p)
-      local viewer = Personal.viewer(p, pref and pref.policy, authorised)
+      local viewer = Personal.viewer(p, pref and pref.policy, authorised, pref and pref.preset)
       if viewer then
         custom[#custom + 1] = viewer
+        directions = directions or viewer.direction == true
         restricted = true
       else
         defaults[#defaults + 1] = p.index
@@ -56,6 +120,7 @@ local function audience(force)
   end
   local result =
     { active = active, defaults = defaults, custom = custom, unrestricted = not restricted }
+  result.directions = directions
   storage.marker_audiences[force.index] = result
   return result
 end
@@ -129,6 +194,7 @@ local function style(groups, rec, viewer, mode, action)
   local visible, state = Personal.activity(viewer.view.jobs, action, rec.kind)
   if not visible then return end
   local icon = Icons[state]
+  local direction = viewer.direction and mode ~= "icon" and rec.direction
   local name = mode
     .. "/"
     .. (viewer.scale or 1)
@@ -136,6 +202,7 @@ local function style(groups, rec, viewer, mode, action)
     .. (viewer.alpha or 1)
     .. "/"
     .. (state or "")
+    .. (direction or "")
   local function share(key, text, second)
     local group = groups[key]
     if not group then
@@ -151,6 +218,7 @@ local function style(groups, rec, viewer, mode, action)
     if mode == "count" then text = { "", text, " ", Text.get("map-tally", rec.count) } end
   end
   if icon then text = mode == "icon" and icon or { "", icon, " ", text } end
+  if direction then text = { "", text, " ", direction } end
   share(name, text)
   if mode == "team" and rec.detail and rec.detail.valid then
     share(name .. "/2", rec.detail.text, true)
@@ -175,10 +243,11 @@ local function update_audience(rec, viewers)
       if mode and assigned and Orders.current(viewer.player, rec.source) == job then
         action = job.action
       end
-      if mode and (viewer.scale or viewer.alpha or viewer.badges or action) then
+      local arrow = viewer.direction and rec.direction and mode ~= "icon"
+      if mode and (viewer.scale or viewer.alpha or viewer.badges or action or arrow) then
         groups = groups or {}
         style(groups, rec, viewer, mode, action)
-      elseif mode == "icon" then
+      elseif mode == "icon" and rec.label ~= "" and not rec.condensed then
         icons = icons or {}
         icons[#icons + 1] = viewer.index
       elseif mode == "count" then
@@ -202,9 +271,11 @@ function Markers.refresh_audience(force)
   for _, rec in pairs(storage.tags or {}) do
     if rec.force == force and rec.marker.valid then update_audience(rec, viewers) end
   end
+  check_focus()
 end
 
 function Markers.changed()
+  check_focus()
   for index, viewers in pairs(storage.marker_audiences) do
     local refresh = storage.order_map_dirty[index] and (viewers.active or has_orders(index))
     if not refresh then
@@ -223,6 +294,10 @@ function Markers.changed()
 end
 
 function Markers.init(upgrading)
+  storage.swarm_focus = storage.swarm_focus or {}
+  for index in pairs(storage.swarm_focus) do
+    Markers.clear_focus(index)
+  end
   storage.hidden_details = storage.hidden_details or {}
   storage.personal_maps = storage.personal_maps or {}
   storage.marker_audiences = {}
@@ -306,42 +381,80 @@ function Markers.set_label(rec, icon, label, identity, breakdown)
   end
 end
 
-local function place_label(pass, m, rec, detailed)
+local function place_label(pass, m, rec, identity, detailed)
   pass.label_slots = pass.label_slots or {}
   local rows = pass.label_slots[m.bucket] or {}
   pass.label_slots[m.bucket] = rows
   local pos = m.pos
-  local x, y = math.floor(pos.x / 56), math.floor(pos.y / 12)
-  local width, height = rec.crowded and 56 or 48, rec.crowded and 12 or 9
-  local function close(other)
-    return other and math.abs(other.x - pos.x) < width and math.abs(other.y - pos.y) < height
+  local x, y = math.floor(pos.x / 96), math.floor(pos.y / 14)
+  local pref = storage.displays[m.force]
+  local name = pref and pref.aliases and pref.aliases[m.source] or m.source
+  local length = m.style.team and #name or 0
+  if identity and identity.prefix then length = length + #identity.prefix + 3 end
+  local width = 16 + length
+  if detailed then
+    local type_width = m.species and m.species ~= "Mixed" and 10 + #m.species or 46
+    width = math.min(46, math.max(24, width, type_width))
+  else
+    width = math.min(44, width + (m.style.kind and 10 or 0))
   end
+  local padding, height = rec.crowded and 4 or 0, rec.crowded and 13 or 10
   local top, bottom = false, false
   for j = y - 1, y + 1 do
     local row = rows[j]
     if row then
       for i = x - 1, x + 1 do
-        local slot = row[i]
-        if slot then
-          top = top or close(slot.top)
-          bottom = bottom or close(slot.bottom)
-          if top and bottom then return true, false, true end
+        local slots = row[i]
+        if slots then
+          for _, other in ipairs(slots) do
+            if
+              math.abs(other.pos.x - pos.x) < width + other.width + padding
+              and math.abs(other.pos.y - pos.y) < height
+            then
+              top, bottom = top or other.top, bottom or other.bottom
+              if top and bottom then return true, false, true end
+            end
+          end
         end
       end
     end
   end
   rows[y] = rows[y] or {}
-  local slot = rows[y][x] or {}
-  rows[y][x] = slot
-  if not top then slot.top = pos end
-  if top or (detailed and not bottom) then slot.bottom = pos end
-  return top or bottom or false, top or false, false
+  local slots = rows[y][x] or {}
+  rows[y][x] = slots
+  slots[#slots + 1] = {
+    pos = pos,
+    width = width,
+    top = not top,
+    bottom = top or (detailed and not bottom) or false,
+  }
+  return top or bottom, top, false
+end
+
+local function heading(rec, m)
+  if m.kind ~= "bug" or not rec.observed or not m.group or rec.count ~= m.count then return end
+  local dx, dy = m.pos.x - rec.position.x, m.pos.y - rec.position.y
+  local distance = dx * dx + dy * dy
+  local elapsed = game.tick - rec.observed
+  if distance < 4 or elapsed <= 0 or distance > elapsed * elapsed then return end
+  local x, y = math.abs(dx), math.abs(dy)
+  if x > 2.414 * y then return dx > 0 and "→" or "←" end
+  if y > 2.414 * x then return dy > 0 and "↓" or "↑" end
+  if dx > 0 then return dy > 0 and "↘" or "↗" end
+  return dy > 0 and "↙" or "↖"
 end
 
 function Markers.update(pass, key, m, force, entity, label, identity, breakdown)
   local rec = storage.tags[key]
   local pos = m.pos
+  local audience_info = storage.marker_audiences[force.index]
+  local directions = audience_info and audience_info.directions
   if rec and rec.marker.valid then
+    local direction = directions and heading(rec, m) or nil
+    if rec.direction ~= direction then
+      rec.direction = direction
+      rec.dirty = true
+    end
     if pos.x ~= rec.position.x or pos.y ~= rec.position.y then
       rec.marker.target = pos
       if rec.detail and rec.detail.valid then rec.detail.target = pos end
@@ -369,6 +482,7 @@ function Markers.update(pass, key, m, force, entity, label, identity, breakdown)
     }
     storage.tags[key] = rec
   end
+  rec.observed = directions and game.tick or nil
   if not rec.readable then
     rec.marker.scale_with_zoom = true
     rec.marker.font = "default-bold"
@@ -394,7 +508,7 @@ function Markers.update(pass, key, m, force, entity, label, identity, breakdown)
   rec.preset, rec.families, rec.types = m.style.preset, m.families, m.types
   local crowded, below, condensed = false, false, false
   if label ~= "" then
-    crowded, below, condensed = place_label(pass, m, rec, breakdown)
+    crowded, below, condensed = place_label(pass, m, rec, identity, breakdown)
   end
   if rec.crowded ~= crowded or rec.condensed ~= condensed then rec.dirty = true end
   rec.crowded, rec.condensed = crowded, condensed

@@ -10,10 +10,35 @@ local ProfileEditor = require("profile-editor")
 local Dashboard = {}
 local Guard = require("colony-guard")
 local Activity = require("activity")
+local Icons = require("map-icons")
+local Routing = require("navigation-settings")
+local Traitor = require("traitor")
+local Text = require("ui-text")
 
-local player_tabs = { "home", "map", "groups", "missions", "help" }
-local admin_tabs = { "admin_home", "config", "permissions", "team_options", "sources" }
-local server_tabs = { "commands", "traitors", "profiles", "performance", "diagnostics" }
+local player_tabs = { "home", "missions", "map", "groups", "activity", "help" }
+local sections = { "admin_home", "admin_teams", "admin_swarms", "admin_map", "admin_system" }
+local landing = {
+  admin_home = "admin_home",
+  admin_teams = "permissions",
+  admin_swarms = "commands",
+  admin_map = "team_options",
+  admin_system = "diagnostics",
+}
+local parents = {
+  admin_home = "admin_home",
+  config = "admin_teams",
+  permissions = "admin_teams",
+  team_options = "admin_map",
+  sources = "admin_map",
+  commands = "admin_swarms",
+  traitors = "admin_swarms",
+  profiles = "admin_swarms",
+  routing = "admin_swarms",
+  performance = "admin_system",
+  diagnostics = "admin_system",
+}
+local admin_tabs = { "config", "permissions", "team_options", "sources" }
+local server_tabs = { "commands", "traitors", "profiles", "routing", "performance", "diagnostics" }
 local rules_pages = { permissions = "sharing", commands = "orders", traitors = "traitor" }
 
 local function row(parent, name)
@@ -47,10 +72,31 @@ local function label(box, name, heading)
   return el
 end
 
+local function navigation(frame, width, add)
+  local columns = width < 536 and 3 or 6
+  local nav = frame.player_nav
+  if nav and nav.tags.columns == columns then return end
+  if nav then nav.destroy() end
+  nav = frame.add {
+    type = "table",
+    name = "player_nav",
+    column_count = columns,
+    tags = { columns = columns },
+  }
+  nav.style.horizontally_stretchable = true
+  nav.style.horizontal_spacing = 3
+  nav.style.vertical_spacing = 3
+  for _, key in ipairs(player_tabs) do
+    local el = button(nav, add, key)
+    el.style.minimal_width = 60
+  end
+  for index = #frame.children, 3, -1 do
+    frame.swap_children(index, index - 1)
+  end
+end
+
 function Dashboard.build(frame, add, section)
   local b = frame.body
-  tabs(frame, "player_nav", player_tabs, add)
-  frame.swap_children(2, 3)
   local footer = row(frame, "footer")
   button(footer, add, "administration")
   button(footer, add, "back_player")
@@ -62,6 +108,8 @@ function Dashboard.build(frame, add, section)
   local mission = section(b, "mission")
   label(mission, "heading", true).caption = L("mission-heading")
   label(mission, "info")
+  label(mission, "target_details")
+  label(mission, "detail")
   local actions = row(mission, "buttons")
   button(actions, add, "locate_target")
   button(actions, add, "recall")
@@ -70,17 +118,25 @@ function Dashboard.build(frame, add, section)
   local tracking = row(mission, "tracking")
   button(tracking, add, "follow_swarm")
   button(tracking, add, "reinforce")
-  label(mission, "detail")
   label(mission, "previous")
+  local activity = section(b, "activity")
+  label(activity, "heading", true).caption = L("recent-orders")
+  label(activity, "summary")
+  label(activity, "history")
   label(b, "unavailable")
   local admin = b.admin
+  tabs(admin, "sections", sections, add)
   tabs(admin, "bar", admin_tabs, add)
   tabs(admin, "server", server_tabs, add)
   local box = section(admin, "dashboard")
   label(box, "heading", true)
   label(box, "hint")
   add(box, "rule_index", { type = "drop-down", items = {} }).style.horizontally_stretchable = true
+  button(box, add, "inspect_access")
+  add(box, "member", { type = "drop-down", items = {} })
+  label(box, "access")
   label(box, "details")
+  Routing.build(box)
   local edit = row(box, "edit")
   button(edit, add, "wizard")
   button(edit, add, "edit_grant")
@@ -93,27 +149,35 @@ function Dashboard.build(frame, add, section)
   label(box, "activity")
 end
 
-function Dashboard.fit(frame, width)
+function Dashboard.fit(frame, width, add)
+  navigation(frame, width + 40, add)
   local b = frame.body
-  for _, parent in ipairs({ b.guide, b.mission, b.admin.dashboard }) do
+  for _, parent in ipairs({ b.guide, b.mission, b.activity, b.admin.dashboard }) do
     for _, el in pairs(parent.children) do
       if el.type == "label" then el.style.maximal_width = width end
     end
   end
   b.unavailable.style.maximal_width = width
   b.admin.dashboard.rule_index.style.width = width
+  b.admin.dashboard.member.style.width = width
+  local routing = b.admin.dashboard.routing
+  routing.team.style.width = width
+  for _, el in pairs(routing.children) do
+    if el.type == "label" then el.style.maximal_width = width end
+  end
 end
 
 local function mission(p, b, selected, allowed)
   local box = b.mission
   local source = selected(b.orders.actions.order_source)
   local job = b.orders.visible and Orders.current(p, source)
-  local previous = Orders.history(p)
-  box.previous.visible = previous ~= nil
+  local previous = Orders.history(p, true)
+  box.previous.visible = previous ~= nil and not job
   if previous then box.previous.caption = L("last-mission", previous) end
   box.buttons.visible = not not job
   box.tracking.visible = not not job
   box.detail.visible = not not job
+  box.target_details.visible = job and job.target ~= nil or false
   box.heading.visible = not not job
   if not storage.order_api then
     box.info.caption = L("orders-api")
@@ -129,7 +193,7 @@ local function mission(p, b, selected, allowed)
     local status = { "?", L("stage-" .. phase), L("stage-scheduled") }
     box.info.caption = L(
       "mission-now",
-      L("orders-" .. job.action),
+      Icons.order(job.action),
       source,
       status,
       job.count or "?",
@@ -141,19 +205,25 @@ local function mission(p, b, selected, allowed)
     if phase == "travelling" and job.arrived and not navigation then
       route = L("route-arrived", job.arrived, job.count)
     end
-    local budget = math.min(job.grant.replacements or 0, job.initial or 0)
+    local budget = Orders.reinforcement_limit(job)
+    if job.target then
+      local squads = job.sizes and L("squad-progress", job.departed, job.squads, job.sizes) or 1
+      box.target_details.caption = L(
+        "mission-target",
+        math.floor(job.target.x),
+        math.floor(job.target.y),
+        job.surface.name,
+        job.detached or 0,
+        squads
+      )
+    end
     box.detail.caption = budget > 0 and L("route-state", route, job.added or 0, budget) or route
-    box.tracking.reinforce.visible = storage.reinforcements
-        and (job.grant.replacements or 0) > 0
-        and not job.grant.automatic
-        and (p.admin or job.player == p.index)
-      or false
-    box.tracking.reinforce.enabled = (job.count or 0) < (job.initial or 0)
-      and (job.added or 0) < budget
-      and phase ~= "returning"
+    local reinforce = box.tracking.reinforce
+    reinforce.visible, reinforce.enabled = Orders.reinforcement_access(p, job)
+    reinforce.tooltip = L(reinforce.enabled and "hint-reinforce" or "refill-none")
     local follow = box.tracking.follow_swarm
     follow.enabled = allowed and job.lead ~= nil and job.grant.remote == true
-    follow.tooltip = L(allowed and "hint-follow_swarm" or "finder-locked")
+    follow.tooltip = L(follow.enabled and "hint-follow_swarm" or "follow-unavailable")
     local actor = not job.sender and job.player > 0 and game.get_player(job.player)
     local sender = job.sender or (actor and actor.name) or "?"
     box.heading.caption = L("job-title", source, job.id, sender)
@@ -171,7 +241,7 @@ local function mission(p, b, selected, allowed)
     local pin = storage.order_pins[p.index]
     box.buttons.pin.visible = job.phase ~= "returning" and job.target ~= nil
     box.buttons.pin.toggled = pin and pin.id == job.id or false
-    box.buttons.end_order.visible = job.grant.cancel == true and (p.admin or p.index == job.player)
+    box.buttons.end_order.visible = Orders.can_stop(p, job)
     box.buttons.locate_target.enabled = allowed and job.target ~= nil
     box.buttons.locate_target.tooltip = L(allowed and "hint-locate_target" or "finder-locked")
     box.tags = { source = source, id = job.id }
@@ -229,6 +299,35 @@ local function summary(box, page, choices, selected)
   return L("admin-summary", counts, status, tracking)
 end
 
+local function access(box, page, choices, selected)
+  local rule = storage.rules[selected(box.rule_index)]
+  box.inspect_access.visible = page == "permissions" and rule ~= nil
+  local show = box.inspect_access.visible and box.inspect_access.toggled
+  box.member.visible, box.access.visible = show, show
+  if not show then return end
+  local keys, labels = {}, {}
+  for i, player in ipairs(game.connected_players) do
+    keys[i] = player.index
+    labels[i] = player.name .. "  ·  " .. player.force.name
+  end
+  choices(box.member, keys, labels)
+  local index = selected(box.member)
+  local player = index and game.get_player(index)
+  if not player or not player.connected then
+    box.access.caption = L("access-offline")
+    return
+  end
+  local orders, block = Orders.preview_access(player, rule)
+  local traitors, reason = Traitor.available(player, nil, rule)
+  local lines = {
+    L("access-orders", orders or L("access-none")),
+    L("access-transfer", traitors and L("access-yes") or L("access-none")),
+  }
+  if block then lines[#lines + 1] = block end
+  if reason then lines[#lines + 1] = reason end
+  box.access.caption = Text.join(lines, "\n")
+end
+
 function Dashboard.refresh(p, frame, page, tab, choices, selected, allowed)
   local b = frame.body
   if not p.admin and b.admin.profiles then b.admin.profiles.destroy() end
@@ -238,9 +337,18 @@ function Dashboard.refresh(p, frame, page, tab, choices, selected, allowed)
   frame.player_nav.visible = not page
   b.mission.visible = not page and tab == "missions"
   b.guide.visible = not page and tab == "help"
+  b.activity.visible = not page and tab == "activity"
+  if b.activity.visible then
+    b.activity.summary.caption = L("activity-team", p.force.name)
+    b.activity.history.caption = Orders.history(p) or L("activity-empty-player")
+  end
   b.unavailable.visible = not page and tab == "groups" and not allowed
   b.unavailable.caption = L("finder-locked")
   if not page then
+    local access = b.orders.visible or Orders.has_access(p)
+    frame.player_nav.missions.visible = access
+    frame.player_nav.activity.visible = access or Orders.history(p, true) ~= nil
+    b.guide.title_issue.visible, b.guide.issue.visible = access, access
     for _, el in pairs(frame.player_nav.children) do
       el.toggled = el.name == tab
     end
@@ -248,10 +356,19 @@ function Dashboard.refresh(p, frame, page, tab, choices, selected, allowed)
     return
   end
   local admin = b.admin
+  local current = page == true and "team_options" or page
+  local section = parents[current]
+  for _, el in pairs(admin.sections.children) do
+    el.toggled = el.name == section
+  end
   for _, bar in ipairs({ admin.bar, admin.server }) do
+    local active = false
     for _, el in pairs(bar.children) do
-      el.toggled = el.name == (page == true and "team_options" or page)
+      el.visible = parents[el.name] == section
+      el.toggled = el.name == current
+      active = active or el.visible
     end
+    bar.visible = active
   end
   local box = admin.dashboard
   if page == "profiles" and not admin.profiles then ProfileEditor.build(p, admin) end
@@ -261,9 +378,12 @@ function Dashboard.refresh(p, frame, page, tab, choices, selected, allowed)
   box.heading.caption = L("nav-" .. page)
   box.hint.caption = L("hint-" .. page)
   box.details.caption = summary(box, page, choices, selected)
-  box.details.visible = page ~= "performance"
+  access(box, page, choices, selected)
+  box.details.visible = page ~= "performance" and page ~= "routing"
+  box.routing.visible = page == "routing"
+  if box.routing.visible then Routing.refresh(box.routing) end
   box.retry.visible = page == "diagnostics"
-  box.recall_all.visible = page == "commands" and storage.order_recall == true
+  box.recall_all.visible = page == "commands" and Guard.can_recall_all(p)
   local pending = (box.recall_all.tags.until_tick or 0) > game.tick
   box.recall_all.caption = L(pending and "confirm-recall" or "nav-recall_all")
   box.logbook.visible = page == "diagnostics"
@@ -273,64 +393,64 @@ function Dashboard.refresh(p, frame, page, tab, choices, selected, allowed)
   if box.tuning.visible and not box.tuning.tags.snapshot then Performance.load(box.tuning) end
 end
 
-function Dashboard.event(p, frame, el, event, selected, allowed)
+local function mission_click(p, frame, action, allowed)
+  local tags = frame.body.mission.tags
+  local job = Orders.current(p, tags.source)
+  if not job or job.id ~= tags.id then return true end
+  if action == "reinforce" then
+    p.print(Orders.reinforce(p, tags.source, tags.id))
+  elseif action == "follow_swarm" then
+    if allowed and Orders.follow(p, job) then
+      if frame.valid then frame.destroy() end
+    else
+      p.print(L("follow-unavailable"))
+    end
+  elseif action == "pin" then
+    Pins.toggle(p, job)
+  elseif action == "end_order" then
+    p.print(Orders.stop(p, tags.source, tags.id))
+  elseif action == "recall" then
+    p.print(Orders.recall(p, tags.source, tags.id))
+  elseif action == "locate_target" and allowed and job.target then
+    local pos = job.target
+    local chunk = { math.floor(pos.x / 32), math.floor(pos.y / 32) }
+    if p.force.is_chunk_charted(p.surface, chunk) then
+      p.set_controller { type = defines.controllers.remote, surface = p.surface, position = pos }
+      frame.destroy()
+    end
+  end
+  return true
+end
+
+local function admin_event(p, frame, el, event, selected, page)
   local b = frame.body
   local action = el.name
-  local page = storage.expanded_team_settings[p.index]
   local box = b.admin.dashboard
   local perf = box.tuning
-  if page == "profiles" and p.admin and b.admin.profiles then
+  if page == "routing" and Routing.event(p, box.routing, el, event) then return true end
+  if page == "profiles" and b.admin.profiles then
     if ProfileEditor.event(p, b.admin.profiles, el, event) then return true end
   end
   if event.name == defines.events.on_gui_selection_state_changed then
-    if p.admin and el == perf.choice then
+    if page == "performance" and el == perf.choice then
       Performance.custom(perf)
       return true
     end
-    return el == box.rule_index
+    return page and (el == box.rule_index or el == box.member)
   end
   if event.name ~= defines.events.on_gui_click then return false end
-  if el == b.orders.track_order and b.orders.visible and not page then
-    storage.player_pages[p.index] = "missions"
-  elseif el.parent == frame.player_nav and not page then
-    storage.player_pages[p.index] = action
-  elseif
-    (el.parent == b.mission.buttons or el.parent == b.mission.tracking) and b.mission.visible
-  then
-    local tags = b.mission.tags
-    local job = Orders.current(p, tags.source)
-    if not job or job.id ~= tags.id then return true end
-    if action == "reinforce" then
-      p.print(Orders.reinforce(p, tags.source, tags.id))
-    elseif action == "follow_swarm" then
-      if allowed and Orders.follow(p, job) then
-        if frame.valid then frame.destroy() end
-      else
-        p.print(L("follow-unavailable"))
-      end
-    elseif action == "pin" then
-      Pins.toggle(p, job)
-    elseif action == "end_order" then
-      p.print(Orders.stop(p, tags.source, tags.id))
-    elseif action == "recall" then
-      p.print(Orders.recall(p, tags.source, tags.id))
-    elseif action == "locate_target" and allowed and job.target then
-      local pos = job.target
-      local chunk = { math.floor(pos.x / 32), math.floor(pos.y / 32) }
-      if p.force.is_chunk_charted(p.surface, chunk) then
-        p.set_controller { type = defines.controllers.remote, surface = p.surface, position = pos }
-        frame.destroy()
-      end
-    end
-  elseif not p.admin then
-    return false
-  elseif el == frame.footer.administration then
+  if el == frame.footer.administration then
     storage.expanded_team_settings[p.index] = "admin_home"
   elseif el == frame.footer.back_player then
     storage.expanded_team_settings[p.index] = nil
   elseif not page then
     return false
-  elseif el.parent == b.admin.server or el.parent == b.admin.bar then
+  elseif
+    el.parent == b.admin.sections
+    or el.parent == b.admin.server
+    or el.parent == b.admin.bar
+  then
+    if el.parent == b.admin.sections then action = landing[action] end
     if action == "config" then
       frame.destroy()
       Editor.list(p)
@@ -338,6 +458,8 @@ function Dashboard.event(p, frame, el, event, selected, allowed)
       storage.expanded_team_settings[p.index] = action == "team_options" or action
       box.result.caption = ""
     end
+  elseif el == box.inspect_access and page == "permissions" then
+    el.toggled = not el.toggled
   elseif el == box.edit.wizard then
     frame.destroy()
     Editor.add(p, true)
@@ -351,7 +473,7 @@ function Dashboard.event(p, frame, el, event, selected, allowed)
     end
   elseif el == box.logbook and page == "diagnostics" then
     el.toggled = not el.toggled
-  elseif el == box.recall_all and page == "commands" and storage.order_recall then
+  elseif el == box.recall_all and page == "commands" and Guard.can_recall_all(p) then
     if (el.tags.until_tick or 0) > game.tick then
       el.tags = { fbm_quick = action }
       box.result.caption = L("recall-total", Guard.recall_all(p))
@@ -373,6 +495,25 @@ function Dashboard.event(p, frame, el, event, selected, allowed)
     return false
   end
   return true
+end
+
+function Dashboard.event(p, frame, el, event, selected, allowed)
+  local page = p.admin and storage.expanded_team_settings[p.index]
+  if not page and event.name == defines.events.on_gui_click then
+    local b = frame.body
+    if el == b.orders.track_order and b.orders.visible and el.visible then
+      storage.player_pages[p.index] = "missions"
+      return true
+    elseif el.parent == frame.player_nav and el.visible then
+      storage.player_pages[p.index] = el.name
+      return true
+    elseif
+      b.mission.visible and (el.parent == b.mission.buttons or el.parent == b.mission.tracking)
+    then
+      return mission_click(p, frame, el.name, allowed)
+    end
+  end
+  return p.admin and admin_event(p, frame, el, event, selected, page)
 end
 
 return Dashboard

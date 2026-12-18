@@ -44,6 +44,11 @@ local function current(p)
   return teams and teams[p.force.index]
 end
 
+function Personal.routes(p, policy)
+  local view = policy ~= "locked" and current(p)
+  return not view or not view.hide_route
+end
+
 local function filter_count(view)
   local count = view.minimum and 1 or 0
   if view.jobs and view.jobs >= 3 and view.jobs ~= plain then count = count + 1 end
@@ -62,19 +67,22 @@ local function edit(p)
   return teams[id]
 end
 
-function Personal.viewer(p, policy, active)
-  if policy == "locked" or not p.connected then return end
-  local view = current(p)
-  if not view and not active then return end
+function Personal.viewer(p, policy, active, preset)
+  if not p.connected then return end
+  local responsive = preset == "Balanced" or preset == "Detailed"
+  local view = policy ~= "locked" and current(p) or nil
+  if not view and not active and not responsive then return end
   view = view or { excluded = {} }
-  local level = policy ~= "filters" and view.level or nil
+  local level = policy ~= "filters" and view.level or (responsive and "auto" or nil)
   local scale = policy ~= "filters" and view.scale or nil
   local alpha = policy ~= "filters" and view.alpha or nil
+  local direction = policy ~= "filters" and view.direction or nil
   if
     not active
     and not level
     and not scale
     and not alpha
+    and not direction
     and (not view.jobs or view.jobs == plain)
     and filter_count(view) == 0
   then
@@ -88,6 +96,7 @@ function Personal.viewer(p, policy, active)
     automatic = level == "auto",
     scale = scale,
     alpha = alpha,
+    direction = direction,
     player = p,
   }
 end
@@ -108,11 +117,8 @@ function Personal.mode(viewer, rec)
   elseif (rec.kind == "nest" and view.nests) or (rec.kind == "turret" and view.worms) then
     return
   end
-  if rec.label == "" then return "team" end
-  if viewer.level == "count" then
-    if rec.preset == "Minimal" then return "team" end
-    return rec.show_count and "count" or "icon"
-  end
+  if rec.label == "" or rec.preset == "Minimal" then return "icon" end
+  if viewer.level == "count" then return rec.show_count and "count" or "icon" end
   return viewer.level or "team"
 end
 
@@ -152,9 +158,10 @@ function Personal.build(overview, options, add)
   local box =
     overview.add { type = "flow", name = "filters", direction = "vertical", visible = false }
   box.style.horizontally_stretchable = true
-  box.style.vertical_spacing = 7
+  box.style.vertical_spacing = 4
   box.add { type = "label", name = "summary", style = "heading_2_label" }
   local controls = grid(box, "controls")
+  controls.style.vertical_spacing = 4
   local labels, sizes, access = {}, {}, {}
   for i, level in ipairs(levels) do
     labels[i] = L("view-" .. level)
@@ -176,6 +183,19 @@ function Personal.build(overview, options, add)
     caption = L("mine_include"),
     state = true,
     tooltip = L("source-hint"),
+  })
+  box.add { type = "line" }
+  add(box, "mine_direction", {
+    type = "checkbox",
+    caption = L("mine-direction"),
+    state = false,
+    tooltip = L("mine-direction-hint"),
+  })
+  add(box, "mine_route", {
+    type = "checkbox",
+    caption = L("mine-route"),
+    state = true,
+    tooltip = L("mine-route-hint"),
   })
   box.add { type = "line" }
   box.add {
@@ -221,6 +241,9 @@ function Personal.refresh(p, overview, pref, sources, choices, selected)
   local controls = box.controls
   if #controls.mine_jobs.items ~= #badges then controls.mine_jobs.items = badges end
   controls.mine_level.enabled = policy == "custom"
+  box.mine_direction.enabled = policy == "custom"
+  box.mine_route.state = Personal.routes(p, policy)
+  box.mine_direction.state = box.mine_direction.enabled and view.direction == true
   controls.mine_level.tooltip = L(policy == "filters" and "labels-fixed" or "view-hint")
   controls.mine_level.selected_index = index(levels, level)
   controls.mine_minimum.selected_index = index(minimums, view.minimum)
@@ -274,7 +297,11 @@ function Personal.change(p, event, box, action, selected)
       return
     end
   elseif event.name == ev.on_gui_checked_state_changed and el.enabled then
-    if el == box.mine_include then
+    if el == box.mine_route then
+      edit(p).hide_route = not el.state or nil
+    elseif el == box.mine_direction and policy == "custom" then
+      edit(p).direction = el.state or nil
+    elseif el == box.mine_include then
       local name = selected(controls.mine_source)
       if not name or name == "" or pref.excluded[name] then return end
       edit(p).excluded[name] = not el.state or nil

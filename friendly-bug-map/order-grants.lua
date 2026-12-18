@@ -7,11 +7,15 @@ local presets = {
   { move = true, attack = true, defend = true, patrol = true, gather = true, escort = true },
 }
 local attitudes = { -4, 0, 6 }
+local guard_fields = { "guard_radius", "escort_distance" }
 local function fill(section, g)
   local extra = section.advanced
   extra.stops.text = tostring(g.stops or 2)
   extra.replacements.text = tostring(g.replacements or 0)
   extra.automatic.state = g.automatic == true
+  for _, key in ipairs(guard_fields) do
+    extra[key].text = tostring(g[key] or "")
+  end
   extra.attitude.selected_index = g.aggression == -4 and 1 or g.aggression == 6 and 3 or 2
   for _, action in ipairs(Plan.actions) do
     local spec = g.overrides and g.overrides[action] or {}
@@ -57,6 +61,18 @@ function Grants.build(section, g)
   local attitudes_list = { L("cautious"), L("normal"), L("bold") }
   local attitude = extra.add { type = "drop-down", name = "attitude", items = attitudes_list }
   attitude.tooltip = L("attitude-help")
+  for _, key in ipairs(guard_fields) do
+    local hint = L("adv-" .. key .. "-hint")
+    extra.add { type = "label", caption = L("adv-" .. key), tooltip = hint }
+    extra.add { type = "textfield", name = key, numeric = true, tooltip = hint }.style.width = 78
+  end
+  extra.add { type = "label", caption = L("team-cancel"), tooltip = L("team-cancel-help") }
+  extra.add {
+    type = "checkbox",
+    name = "team_cancel",
+    state = g.team_cancel == true,
+    tooltip = L("team-cancel-help"),
+  }
   local grid = section.add { type = "table", name = "individual", column_count = 3 }
   for _, key in ipairs({ "command", "units", "cooldown" }) do
     grid.add { type = "label", caption = L("adv-" .. key), tooltip = L("adv-inherit") }
@@ -78,7 +94,10 @@ function Grants.direction(section, reset)
   section.templates.visible = show
   section.advanced.visible = show and section.more.state
   section.individual.visible = section.advanced.visible
-  if reset then fill(section, {}) end
+  if reset then
+    section.advanced.team_cancel.state = false
+    fill(section, {})
+  end
 end
 
 function Grants.apply(section)
@@ -117,6 +136,14 @@ end
 
 function Grants.read(section, g)
   local extra = section.advanced
+  if extra.team_cancel.state and not g.cancel then return L("team-cancel-error") end
+  g.team_cancel = extra.team_cancel.state
+  for _, key in ipairs(guard_fields) do
+    if extra[key].text ~= "" then
+      g[key] = number(extra[key], 3, 24)
+      if not g[key] then return L("orders-bad-value", L("adv-" .. key), 3, 24) end
+    end
+  end
   g.stops = number(extra.stops, 2, 12)
   g.replacements = number(extra.replacements, 0, 100)
   g.aggression = attitudes[extra.attitude.selected_index]

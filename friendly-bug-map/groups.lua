@@ -145,7 +145,7 @@ function Groups.sample(p, e, f, recent, pos, output, id)
       output.family = family
     end
     m[family] = true
-    if style.preset == "Balanced" then
+    if style.group or style.preset == "Balanced" then
       m.families = m.families or {}
       m.families[family] = (m.families[family] or 0) + 1
     end
@@ -274,14 +274,7 @@ end
 
 function Groups.label(m, source_name, style)
   if m.kind == "bug" and m.count < style.label_min then return "" end
-  if style.preset == "Minimal" then return L("map-tally", m.count) end
-  if style.preset == "Balanced" and m.families then
-    local parts = {}
-    for _, key in ipairs({ "biters", "spitters", "other" }) do
-      if m.families[key] then parts[#parts + 1] = L("map-" .. key, m.families[key]) end
-    end
-    return L("map-label", source_name, Text.join(parts, " · "))
-  end
+  if style.preset == "Minimal" then return "" end
   if style.preset == "Detailed" and m.types then
     return L("map-label", source_name, L("count-" .. m.kind, m.count)), breakdown(m)
   end

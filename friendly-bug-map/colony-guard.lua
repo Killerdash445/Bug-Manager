@@ -117,10 +117,12 @@ function Guard.stop(profile)
   end
 end
 
+function Guard.can_recall_all(p)
+  return p.admin and storage.order_api and storage.order_recall_all == true
+end
+
 function Guard.recall_all(p)
-  if not p.admin or not storage.order_api or not storage.order_recall or storage.recall_queue then
-    return 0
-  end
+  if not Guard.can_recall_all(p) or storage.recall_queue then return 0 end
   local ok, result = pcall(remote.call, "bug-api", "list_operations", owner)
   if
     not ok
@@ -155,7 +157,8 @@ function Guard.tick(tick)
   local queue = storage.recall_queue
   if queue then
     local id = queue[#queue]
-    local result = Bridge.call("return_swarm", owner, id)
+    local result = storage.order_recall and Bridge.call("return_swarm", owner, id)
+      or { ok = false, error = "api_unavailable" }
     if result.error == "not_moving" then result = Bridge.call("cancel_operation", owner, id) end
     if result.error ~= "movement_limit" and result.error ~= "operation_busy" then
       if

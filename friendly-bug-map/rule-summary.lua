@@ -14,10 +14,12 @@ local function grant(r, g, title)
   if g.players then access = L("order-named", access) end
   local detail = g.destination and L("grant-destination", g.destination)
     or L("grant-time", Plan.names(g), g.duration)
-  return Text.join(
-    { title, Text.join(directions, "  ·  "), L("pair", access, view), detail, limits },
-    "\n"
-  )
+  local lines = { title, Text.join(directions, "  ·  "), L("pair", access, view), detail, limits }
+  if g.cancel and g.team_cancel then lines[#lines + 1] = L("team-cancel") end
+  if g.escort or g.defend then
+    lines[#lines + 1] = Plan.guard_hint(g, g.escort and "escort" or "defend")
+  end
+  return Text.join(lines, "\n")
 end
 
 function Summary.active(r)
@@ -31,8 +33,9 @@ function Summary.describe(r, page)
   end
   local route = L("summary-route", r.source, r.two and "↔" or "→", r.receiver)
   local status = L(Summary.active(r) and "summary-enabled" or "summary-inactive")
-  local lines =
-    { L("pair", route, status), #outputs > 0 and Text.join(outputs, "  ·  ") or L("idle-outputs") }
+  local heading = L("pair", route, status)
+  local features = #outputs > 0 and Text.join(outputs, "  ·  ") or L("idle-outputs")
+  local lines = page and { L("pair", heading, features) } or { heading, features }
   if not page then
     local units = r.entity_override and L("custom-units") or L("inherited-units")
     local surfaces = r.surface_override and L("custom-surfaces", r.mode, r.surfaces)

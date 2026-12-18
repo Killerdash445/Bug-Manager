@@ -1,4 +1,48 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.4.0
+Date: 2026-12-18
+  Features:
+    - Choose Column or Front for long native departures with more than 25 bugs. Admins select a profile for each source team.
+    - See how many squads have left and how many bugs are in each. One order controls the entire swarm, including recall and cooldown.
+  Compatibility:
+    - Squad departures need Bug API 1.7.0. Older builds retain native movement. Existing navigation settings and permissions are unchanged.
+---------------------------------------------------------------------------------------------------
+Version: 2.3.0
+Date: 2026-12-18
+  Features:
+    - Organised Administration into Sharing, Swarms, Map and Server. Check an online player's current order and traitor access for a rule.
+    - Choose a sharing template, review permissions and confirm before deleting a rule. Duplicates start without order or traitor grants.
+    - Choose navigation per source team. Native is the default. Admins can revert all new orders to native movement without losing saved profiles.
+    - Filter Swarms by family, personal names or active orders. Locate group briefly circles a visible marker. Choose travel arrows and dashed routes for pinned orders under My map.
+  Changes:
+    - Minimal uses icons only. Balanced shows a name and total with family counts in Swarms. Detailed adds unit types. Balanced and Detailed reduce text as you zoom out.
+    - Take label width into account when placing nearby groups. Keep crowded markers readable and share matching drawings between players.
+  Compatibility:
+    - Skip marker and discovery updates on surfaces hidden from the receiving team. Tracking resumes when that team regains access.
+    - Bug API 1.3.0 remains required. Adaptive and Wide need 1.5.0. Regional needs 1.6.0. Experimental navigation stays off until selected.
+---------------------------------------------------------------------------------------------------
+Version: 2.2.0
+Date: 2026-12-18
+  Features:
+    - Overview shows available orders, active missions and a shortcut to personal map settings. Activity lists your last five results for this team.
+    - Choose a permitted command in Orders and follow the numbered steps. Active orders show the destination, surface, squad size and detached bugs.
+    - Search Swarms by a private nickname. Check eligible recruits and start an order at a group's position, or follow an active order with remote access.
+  Compatibility:
+    - Saved group names are personal and tied to a group number. The server checks permissions and live visibility again before sending.
+    - Existing sharing rules, map settings and cooldowns carry forward. Bug API 1.3.0 remains the minimum.
+---------------------------------------------------------------------------------------------------
+Version: 2.1.0
+Date: 2026-12-18
+  Features:
+    - With Bug API 1.4.0, Orders distinguishes a slow start from a later pause. A failed patrol shows the affected stop and lap when available.
+    - Report detached bugs separately from failed arrivals. Explain when a unit type disappears after a mod change.
+  Bugfixes:
+    - Give slow swarms more time to reach distant targets with Bug API 1.4.0. Move, Attack, Defend, Gather and each Patrol stop allow two to five minutes of travel.
+    - Use the same permission and replacement checks when displaying order controls and when acting on them. Reject non-command settings as orders.
+  Compatibility:
+    - Request Bug API interface version 1. Disable unavailable controls and pause orders if a required method is missing or the interface is incompatible. Map tracking stays available.
+    - Older Bug API versions keep the two-minute limit. Existing orders, Escort, automatic nest defence and cooldowns keep their previous timing.
+---------------------------------------------------------------------------------------------------
 Version: 2.0.3
 Date: 2026-12-17
   Changes:

@@ -336,6 +336,7 @@ script.on_event({
   local p = game.get_player(e.player_index)
   if e.name == ev.on_player_changed_surface or e.name == ev.on_player_controller_changed then
     storage.order_map_dirty[p.force.index] = true
+    Markers.clear_focus(p.index)
   end
   if
     e.name == ev.on_player_changed_force
@@ -386,11 +387,13 @@ script.on_event({ ev.on_player_demoted, ev.on_player_left_game }, function(e)
   if e.name == ev.on_player_demoted then Panel.sync(p) end
   if e.name == ev.on_player_left_game then
     Pins.clear(p.index)
+    Markers.clear_focus(p.index)
     Markers.refresh_audience(p.force)
   end
 end)
 
 script.on_event(ev.on_player_removed, function(e)
+  Markers.clear_focus(e.player_index)
   local req = storage.order_requests[e.player_index]
   if req then Preview.clear(req) end
   storage.order_requests[e.player_index] = nil
@@ -399,6 +402,7 @@ script.on_event(ev.on_player_removed, function(e)
   storage.editors[e.player_index] = nil
   storage.quick_help[e.player_index] = nil
   storage.player_pages[e.player_index] = nil
+  storage.swarm_names[e.player_index] = nil
   storage.order_previous[e.player_index] = nil
   storage.order_history[e.player_index] = nil
   storage.watching[e.player_index] = nil

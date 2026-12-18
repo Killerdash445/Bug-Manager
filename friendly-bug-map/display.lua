@@ -3,7 +3,7 @@ local Rules = require("rules")
 local Display = {}
 Display.names = { "Server settings", "Minimal", "Balanced", "Detailed", "Individual" }
 local presets = {
-  Minimal = { group = true, cap = 8, team = false, count = true, kind = false },
+  Minimal = { group = true, cap = 8, team = false, count = false, kind = false },
   Balanced = { group = true, cap = 32, team = true, count = true, kind = false },
   Detailed = { group = true, cap = 128, team = true, count = true, kind = true },
   Individual = { group = false, cap = 128, team = true, count = false, kind = true },

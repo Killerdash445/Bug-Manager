@@ -5,9 +5,11 @@ local Tracker = require("tracker")
 local Traitor = require("traitor")
 local Orders = require("swarm-orders")
 local Controls = require("order-controls")
+local Permissions = require("permissions")
 
 local Summary = require("rule-summary")
 local steps = { "sharing", "outputs", "orders", "traitor", "filters", "surfaces", "review" }
+local templates = { "icons", "explore", "full", "reset" }
 local Plan = require("order-plan")
 local RuleEditor = {}
 local root = "fbm_window"
@@ -88,6 +90,7 @@ function RuleEditor.fit(p)
     box.surface_summary.style.maximal_width = inner
     box.traitor.direction_hint.style.maximal_width = inner
     box.traitor.settings.destination.style.width = column
+    box.traitor.settings.allowlist.style.width = column
     for _, label in ipairs({
       box.filters_hint,
       box.surfaces_hint,
@@ -193,7 +196,9 @@ function RuleEditor.list(p)
           "traitor-summary",
           actors,
           g.destination,
-          g.admins and L("traitor-admins") or L("all-members"),
+          g.players and L(g.admins and "named-admins" or "named-members")
+            or g.admins and L("traitor-admins")
+            or L("all-members"),
           g.remote and L("traitor-both-views") or L("traitor-nearby")
         ),
       }
@@ -211,6 +216,9 @@ function RuleEditor.list(p)
     end
     stretch(row.add { type = "empty-widget" })
     button(row, L("delete"), "delete", { i = i }).style.minimal_width = 48
+    local warning = block.add { type = "label", name = "warning", visible = false }
+    warning.style.single_line = false
+    warning.style.horizontally_squashable = true
   end
   local row = action_bar(f)
   button(row, L("close"), "close")
@@ -293,6 +301,7 @@ local function update_grant(box, names, reset)
   local possible = source and receiver and source ~= receiver or false
   if reset or not possible then
     section.forward.state, section.reverse.state = false, false
+    section.settings.allowlist.text = ""
   end
   section.forward.enabled = possible
   section.reverse.visible = fields.field_two.state
@@ -333,6 +342,7 @@ local function grant_controls(box, grant)
     tooltip = L("destination-help"),
     selected_index = grant.destination == "enemy" and 2 or 1,
   }
+  Permissions.build(grid, grant)
   local defaults = { range = 16, cooldown = 5, limit = 10 }
   for _, key in ipairs({ "range", "limit", "cooldown" }) do
     grid.add { type = "label", caption = L("traitor-" .. key .. "-field") }
@@ -446,6 +456,7 @@ local function select_page(frame, page)
       box[name].visible = page == "outputs"
     end
   end
+  box.templates.visible = box.outputs.visible
   box.traitor.visible = page == "traitor"
   box.orders.visible = page == "orders"
   box.filters.visible = page == "filters"
@@ -587,6 +598,17 @@ local function edit(p, r, i, page, guided)
   check("two", L("both")).tags = { fbm_field = "preview" }
   fields.field_two.tooltip = L("both-help")
   heading("outputs_title")
+  local choices = stretch(box.add { type = "flow", name = "templates" })
+  for _, name in ipairs(templates) do
+    local el = stretch(choices.add {
+      type = "button",
+      name = name,
+      caption = L("share-" .. name),
+      tooltip = L("share-" .. name .. "-hint"),
+      tags = { fbm = "template" },
+    })
+    el.style.minimal_width = 54
+  end
   fields = table_section(box, "outputs")
   for _, key in ipairs({ "marker", "discover", "refresh" }) do
     check(key, L(key)).tags = { fbm_field = "preview" }
@@ -791,6 +813,8 @@ local function read_rule(box, d)
       limit = limit,
       remote = grid.remote.state,
     }
+    local invalid = Permissions.read(grid, r.traitor)
+    if invalid then return nil, invalid, "traitor" end
   end
   if #r.name < 1 or #r.name > 80 then return nil, L("invalid-name") end
   r.radius = tonumber(r.radius)
@@ -892,6 +916,12 @@ function RuleEditor.click(event, status, open_marker_panel)
     p.print(L("stale-list"))
     return
   end
+  local pending = d.pending
+  if pending and pending.valid and pending ~= el then
+    pending.caption = L("delete")
+    pending.parent.parent.warning.visible = false
+    d.pending = nil
+  end
   if a == "wizard" then
     RuleEditor.add(p, true)
     return
@@ -900,6 +930,17 @@ function RuleEditor.click(event, status, open_marker_panel)
     local frame = p.gui.screen[root]
     d.discard = nil
     frame.action_bar.children[1].caption = L("cancel")
+    if a == "template" and el.parent == frame.body.templates and el.parent.visible then
+      local outputs = frame.body.outputs
+      local mode = el.name
+      local defaults = Rules.new()
+      outputs.field_marker.state = defaults.marker
+      outputs.field_discover.state = mode ~= "icons"
+      outputs.field_refresh.state = mode == "full" or mode == "reset"
+      if mode == "reset" then outputs.field_radius.text = tostring(defaults.radius) end
+      preview(frame, d.names)
+      return
+    end
     if a == "order_preset" and el == frame.body.orders.templates.use then
       Grants.apply(frame.body.orders)
       return
@@ -961,6 +1002,15 @@ function RuleEditor.click(event, status, open_marker_panel)
     end
     storage.rules[d.i or (#storage.rules + 1)] = new
   elseif a == "delete" then
+    if d.mode ~= "list" or not r then return end
+    if pending ~= el then
+      d.pending = el
+      el.caption = L("confirm-delete")
+      local warning = el.parent.parent.warning
+      warning.caption = L("delete-warning", r.name)
+      warning.visible = true
+      return
+    end
     table.remove(storage.rules, i)
   elseif a == "toggle" then
     r.enabled = not r.enabled

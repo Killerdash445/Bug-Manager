@@ -4,6 +4,7 @@ local Orders = {}
 local Guard = require("colony-guard")
 local Activity = require("activity")
 local Plan = require("order-plan")
+local Permissions = require("permissions")
 local Text = require("ui-text")
 
 local Bridge = require("api-bridge")
@@ -18,6 +19,8 @@ function Orders.init()
   storage.order_requests = {}
   storage.order_ready = storage.order_ready or {}
   storage.order_jobs = storage.order_jobs or {}
+  storage.navigation_profiles = storage.navigation_profiles or {}
+  storage.navigation_revision = storage.navigation_revision or 0
   storage.order_previous = storage.order_previous or {}
   storage.personal_ready = storage.personal_ready or {}
   storage.order_history = storage.order_history or {}
@@ -29,6 +32,8 @@ function Orders.init()
 end
 
 function Orders.merged(event)
+  storage.navigation_profiles[event.source_index] = nil
+  storage.navigation_revision = storage.navigation_revision + 1
   local ready = storage.order_ready
   local target = event.destination.index
   ready[target] = math.max(ready[target] or 0, ready[event.source_index] or 0)
@@ -57,7 +62,7 @@ local function route_for(p, source, surface)
       local forward = source == rule.source and grant.forward
       local reverse = rule.two and source == rule.receiver and grant.reverse
       if forward or reverse then
-        if not Plan.allowed(grant, p) then return end
+        if not Permissions.allowed(grant, p) then return end
         return route
       end
     end
@@ -79,6 +84,15 @@ local function usable(p, source)
   if p.physical_controller_type == defines.controllers.character and Orders.remote_allowed(p) then
     return route
   end
+end
+
+function Orders.has_access(p)
+  if storage.enabled and storage.order_api then
+    for source in pairs(storage.routes) do
+      if usable(p, source) then return true end
+    end
+  end
+  return false
 end
 
 function Orders.sources(p)
@@ -110,6 +124,18 @@ end
 function Orders.options(p, source)
   local route = source and usable(p, source)
   if route then return route.rule.orders, blocked(p, source, route) end
+end
+
+function Orders.preview_access(p, rule)
+  local source = rule.receiver == p.force.name and rule.source or rule.receiver
+  local route = usable(p, source)
+  if not route or rule ~= route.rule then return end
+  local names = {}
+  for _, action in ipairs(Plan.actions) do
+    if Plan.available(rule.orders, action) then names[#names + 1] = L("orders-" .. action) end
+  end
+  if #names == 0 then return end
+  return Text.join(names, " / "), blocked(p, source, route)
 end
 
 function Orders.validate(p, req)
@@ -398,12 +424,44 @@ function Orders.current(p, source)
   local job = team and storage.order_jobs[team.index]
   if not job or job.force ~= p.force.index or job.surface ~= p.surface then return end
   local route = usable(p, source)
-  if route and route.rule.orders == job.grant and job.grant[job.action] then return job end
+  if route and route.rule.orders == job.grant and Plan.granted(job.grant, job.action) then
+    return job
+  end
+end
+
+local function controls(p, job)
+  return storage.order_api and (job.player == p.index or p.admin)
+end
+
+function Orders.can_stop(p, job)
+  return storage.order_api
+    and job.grant.cancel == true
+    and (controls(p, job) or job.grant.team_cancel == true)
+    and Orders.current(p, job.source) == job
+end
+
+function Orders.reinforcement_limit(job)
+  return math.min(job.grant.replacements or 0, job.initial or 0)
+end
+
+function Orders.reinforcement_access(p, job)
+  if
+    not controls(p, job)
+    or not storage.reinforcements
+    or job.grant.automatic
+    or (job.grant.replacements or 0) <= 0
+  then
+    return false, false
+  end
+  return true,
+    job.phase ~= "returning"
+      and (job.count or 0) < (job.initial or 0)
+      and (job.added or 0) < Orders.reinforcement_limit(job)
 end
 
 function Orders.can_recall(p, job)
-  return storage.order_recall
-    and (job.player == p.index or p.admin)
+  return controls(p, job)
+    and storage.order_recall
     and (job.phase == "travelling" or job.phase == "holding" or job.phase == "attacking")
 end
 
@@ -420,9 +478,7 @@ end
 
 function Orders.stop(p, source, id)
   local job = Orders.current(p, source)
-  if not job or job.id ~= id or not job.grant.cancel or (p.index ~= job.player and not p.admin) then
-    return L("orders-expired")
-  end
+  if not job or job.id ~= id or not Orders.can_stop(p, job) then return L("orders-expired") end
   local result = Bridge.call("cancel_operation", owner, id)
   if not result.ok then return L("orders-failure", result.error) end
   job.cancelled = true
@@ -433,17 +489,10 @@ end
 
 function Orders.reinforce(p, source, id)
   local job = Orders.current(p, source)
-  if
-    not job
-    or job.id ~= id
-    or not storage.reinforcements
-    or job.grant.automatic
-    or (job.grant.replacements or 0) == 0
-    or job.phase == "returning"
-    or (job.player ~= p.index and not p.admin)
-  then
-    return L("orders-expired")
-  end
+  if not job or job.id ~= id then return L("orders-expired") end
+  local allowed, ready = Orders.reinforcement_access(p, job)
+  if not allowed then return L("orders-expired") end
+  if not ready then return L("refill-none") end
   local result = Bridge.call("request_reinforcements", owner, id)
   if not result.ok then return L("refill-none") end
   Activity.log(p, "refill", source)
@@ -451,6 +500,7 @@ function Orders.reinforce(p, source, id)
 end
 
 local function follow(job, p)
+  if not storage.order_recall then return end
   if job.phase == "returning" or job.phase == "scheduled" then return end
   local pos = p.physical_position
   if
@@ -465,7 +515,8 @@ local function follow(job, p)
     return
   end
   if
-    (job.redirect or 0) > game.tick or (pos.x - job.target.x) ^ 2 + (pos.y - job.target.y) ^ 2 < 64
+    (job.redirect or 0) > game.tick
+    or (pos.x - job.target.x) ^ 2 + (pos.y - job.target.y) ^ 2 < (job.grant.escort_distance or 8) ^ 2
   then
     return
   end
@@ -491,9 +542,47 @@ local failures = {
   below_minimum = "order-losses",
   below_recall = "order-losses",
   unit_removed = "order-losses",
+  prototype_removed = "order-missing-type",
   control_changed = "order-control",
   scope_changed = "order-control",
 }
+
+local function motion_status(sample)
+  local start, tick, moved = sample.leg_started, sample.sampled_tick, sample.last_motion_tick
+  if type(start) ~= "number" or type(tick) ~= "number" or tick > game.tick then return end
+  if moved == nil then
+    if tick - start >= 60 then return "waiting" end
+  elseif type(moved) == "number" and moved >= start and tick - moved >= 180 then
+    return "paused"
+  end
+end
+
+local function route_failure(job, failure, reason)
+  local message = L(failures[reason], job.source)
+  if type(failure) ~= "table" or failure.reason ~= reason then return message end
+  if reason == "stalled" then
+    local arrived, count = failure.arrived, failure.count
+    if
+      type(arrived) == "number"
+      and type(count) == "number"
+      and arrived > 0
+      and arrived < count
+      and count <= 100
+    then
+      message = L("order-partial", job.source, arrived, count)
+    elseif arrived == 0 and motion_status(failure) == "waiting" then
+      message = L("order-no-start", job.source)
+    end
+  end
+  if
+    job.action == "patrol"
+    and type(failure.step) == "number"
+    and type(failure.cycle) == "number"
+  then
+    return L("order-stop-failed", failure.step, failure.cycle, message)
+  end
+  return message
+end
 
 local function outcome(job, op)
   if job.cancelled then return L("order-cancelled", job.source) end
@@ -504,12 +593,16 @@ local function outcome(job, op)
     if op.reason and plan and plan.phase == "returning" then
       return L("order-return-failed", job.source, reason)
     end
-    return L(failures[reason], job.source)
+    return route_failure(job, plan and plan.failure, reason)
   end
   if op.reason then return L("order-interrupted", job.source, op.reason) end
   if recall == "losses" then return L("loss-return", job.source) end
   if recall == "manual" then return L("manual-return", job.source) end
   if op.state == "completed" and plan and (recall == "timer" or plan.completed > 0) then
+    local detached = type(op.resilience) == "table" and op.resilience.detached
+    if type(detached) == "number" and detached > 0 then
+      return L("order-finished-detached", job.source, detached)
+    end
     return L("orders-finished", job.source)
   end
   return L("order-interrupted", job.source, reason or op.state)
@@ -533,7 +626,7 @@ local function poll(index, job, p)
   local plan = op.orders
   if op.finished then return outcome(job, op) end
   local route = p and p.force.index == job.force and route_for(p, job.source, job.surface)
-  if not route or route.rule.orders ~= job.grant or not job.grant[job.action] then
+  if not route or route.rule.orders ~= job.grant or not Plan.granted(job.grant, job.action) then
     local cancelled = Bridge.call("cancel_operation", owner, job.id)
     if cancelled.ok or cancelled.error == "operation_ended" then
       return L("orders-revoked", job.source)
@@ -554,16 +647,22 @@ local function poll(index, job, p)
   job.groups = groups
   job.lead = op.unit_ids[1]
   local m = type(op.movement) == "table" and op.movement or {}
+  job.squads, job.departed, job.sizes = Bridge.squads(m.squads, op.count)
+  job.rally = Bridge.point(m.rally) and m.rally or nil
+  job.next_rally = Bridge.point(m.next_rally) and m.next_rally or nil
   local retries = tonumber(m.retries) or 0
   job.arrived = type(m.arrived) == "number" and m.arrived or nil
-  job.navigation = m.detouring and "detour"
+  job.navigation = (m.regional == "searching" or m.local_path == "searching") and "checking"
+    or m.detouring and "detour"
     or m.forming and "forming"
     or m.checking and "checking"
+    or motion_status(m)
     or m.gathering and "regroup"
     or retries > 0 and "reroute"
     or nil
   local resilience = type(op.resilience) == "table" and op.resilience or {}
   job.added = tonumber(resilience.added) or 0
+  job.detached = tonumber(resilience.detached) or 0
   job.count = op.count
   job.initial = job.initial or op.count
   if plan then
@@ -606,9 +705,11 @@ function Orders.check(slot, source_index)
   end
 end
 
-function Orders.history(p)
+function Orders.history(p, latest)
   local list = storage.order_history[p.index]
-  if list and list.force == p.force.index then return Text.join(list, "\n") end
+  if list and list.force == p.force.index and list[1] then
+    return latest and list[1] or Text.join(list, "\n")
+  end
   local last = storage.order_previous[p.index]
   if last and last.force == p.force.index then return last.message end
 end

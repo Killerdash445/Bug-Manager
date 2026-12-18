@@ -1,5 +1,7 @@
 local Orders = require("swarm-orders")
-local L = require("ui-text").get
+local Permissions = require("permissions")
+local Text = require("ui-text")
+local L = Text.get
 local Controls = {}
 local picker = "fbm-order-picker"
 
@@ -49,19 +51,7 @@ function Controls.editor(box, grant)
   end
   grid.escort.enabled = storage.order_escort == true
   if not grid.escort.enabled then grid.escort.tooltip = L("escort-api") end
-  local players = {}
-  for name in pairs(grant.players or {}) do
-    players[#players + 1] = name
-  end
-  table.sort(players)
-  grid.add { type = "label", caption = L("order-players"), tooltip = L("order-players-help") }
-  grid.add {
-    type = "textfield",
-    name = "allowlist",
-    text = table.concat(players, ", "),
-    tooltip = L("order-players-help"),
-  }.style.width =
-    202
+  Permissions.build(grid, grant)
   heading("order-limits")
   for _, field in ipairs(limits) do
     local key, default, low, high = table.unpack(field)
@@ -135,19 +125,7 @@ function Controls.read(section, rule)
     grant[key] = value
   end
   if grant.minimum > grant.limit then return L("order-min-error") end
-  if grid.allowlist.text:find("%S") then
-    grant.players = {}
-    local count = 0
-    for part in (grid.allowlist.text .. ","):gmatch("(.-),") do
-      local name = part:match("^%s*(.-)%s*$")
-      count = count + 1
-      if count > 64 or name == "" or not game.get_player(name) then
-        return L("order-player-error")
-      end
-      grant.players[name] = true
-    end
-  end
-  local problem = Grants.read(section, grant)
+  local problem = Permissions.read(grid, grant) or Grants.read(section, grant)
   if problem then return problem end
   rule.orders = grant
 end
@@ -174,12 +152,17 @@ function Controls.refresh(p, box, choices, selected)
     box.visible = false
     return
   end
+  local source = selected(row.order_source)
+  local current = Orders.current(p, source)
+  local tracking = storage.player_pages[p.index] == "missions"
+  local commands = {}
   box.extra.visible = false
   for _, key in ipairs(Plan.actions) do
     local button = row[key] or box.extra[key]
-    button.visible = grant[key] == true
+    button.visible = tracking and not current and Plan.granted(grant, key)
     if button.visible and button.parent == box.extra then box.extra.visible = true end
     local supported = Plan.available(grant, key)
+    if not tracking and supported then commands[#commands + 1] = Icons.order(key) end
     button.enabled = not reason and supported
     local limit, cooldown = Plan.settings(grant, key)
     button.tooltip = reason
@@ -188,17 +171,24 @@ function Controls.refresh(p, box, choices, selected)
         or L("escort-api")
       )
   end
-  local source = selected(row.order_source)
-  local current = Orders.current(p, source)
   local remaining =
     math.ceil(((storage.order_ready[game.forces[source].index] or 0) - game.tick) / 60)
-  local tracking = storage.player_pages[p.index] == "missions"
-  box.guide.visible = not reason and not tracking
-  box.track_order.visible = current ~= nil and not tracking
+  box.guide.visible = not tracking or (not current and not reason)
+  box.guide.caption = L("order-steps")
+  box.track_order.visible = not tracking
+  box.track_order.caption = L(current and "track-order" or "choose-order")
+  box.track_order.tooltip = L(current and "hint-missions" or "first-command")
+  if not tracking then box.guide.caption = L("available-actions", Text.join(commands, "    ")) end
   if current then
-    if remaining > 0 then reason = L("active-cooldown", remaining) end
-    row.move.visible, row.attack.visible, box.extra.visible = false, false, false
+    box.guide.caption = L(
+      "home-mission",
+      Icons.order(current.action),
+      L("stage-" .. (current.phase or "scheduled")),
+      current.count
+    )
+    reason = remaining > 0 and L("active-cooldown", remaining) or L("orders-busy", source)
   end
+  box.status.visible = tracking or reason ~= nil
   box.status.caption = reason
     or L("orders-summary", grant.limit, grant.duration, grant.range, grant.cooldown)
 end
@@ -235,7 +225,8 @@ local function guide(p, req, step, hint, problem)
   frame.finish.visible = req.points ~= nil and #req.points >= 2
   frame.undo.visible = req.points ~= nil and #req.points > 0
   if req.estimate then hint = L("picker-estimate", hint, req.estimate) end
-  frame.title.caption = L("picker-step", L("orders-" .. req.action), step, steps)
+  local name = { "", Icons[req.action], "  ", L("orders-" .. req.action) }
+  frame.title.caption = L("picker-step", name, step, steps)
   if req.points then frame.title.caption = L("patrol-count", #req.points, steps - 1) end
   frame.instruction.caption = hint
   frame.again.visible = step > 1
@@ -277,23 +268,12 @@ function Controls.init()
   end
 end
 
-function Controls.start(p, source, action, problem)
+local function request(p, source, action)
   local grant, reason = Orders.options(p, source)
   if not grant or not Plan.available(grant, action) or reason then
-    p.print(reason or L("orders-expired"))
-    return
+    return nil, reason or L("orders-expired")
   end
-  local stack = p.cursor_stack
-  if
-    not stack
-    or stack.valid_for_read
-    or p.cursor_ghost
-    or not stack.set_stack { name = picker, count = 1 }
-  then
-    p.print(L("traitor-empty"))
-    return
-  end
-  local req = {
+  return {
     source = source,
     action = action,
     limit = Plan.settings(grant, action),
@@ -303,6 +283,33 @@ function Controls.start(p, source, action, problem)
     surface = p.surface,
     controller = p.controller_type,
   }
+end
+
+function Controls.estimate(p, source, action, origin)
+  local req, reason = request(p, source, action)
+  if not req then return reason end
+  req.origin = origin
+  local units, problem = Orders.preview(p, req)
+  return problem or L("recruit-estimate", #units, Plan.radius(action))
+end
+
+function Controls.start(p, source, action, problem)
+  local req, reason = request(p, source, action)
+  if not req then
+    p.print(reason)
+    return
+  end
+  local stack = p.cursor_stack
+  if
+    not stack
+    or stack.valid_for_read
+    or p.cursor_ghost
+    or storage.order_requests[p.index]
+    or not stack.set_stack { name = picker, count = 1 }
+  then
+    p.print(L("traitor-empty"))
+    return
+  end
   storage.order_requests[p.index] = req
   choose(p, req, problem)
   return true
@@ -367,6 +374,12 @@ local function confirm(p, req)
   local grant = req.grant
   local limit = Plan.settings(grant, req.action)
   local stops = req.points and #req.points
+  local mode = Plan.navigation(req.source, req.action)
+  local guard = Plan.guard_hint(grant, req.action)
+  if guard then label(f, "coverage", guard).style.maximal_width = width end
+  if mode then
+    label(f, "routing", L("routing-preview", L("routing-" .. mode))).style.maximal_width = width
+  end
   if stops then label(f, "via", L("patrol-route", stops, grant.laps, grant.duration)) end
   local row = f.add { type = "flow", name = "size_row" }
   row.style.vertical_align = "center"
@@ -404,18 +417,15 @@ local function review(p, req, point)
   confirm(p, req)
 end
 
-function Controls.selected(event)
-  if event.item ~= picker then return end
-  local p = game.get_player(event.player_index)
+function Controls.pick(p, point)
   local req = storage.order_requests[p.index]
-  if not req or req.target or not holding(p) or event.surface ~= p.surface then return end
+  if not req or req.target or not holding(p) then return end
   local reason = Orders.validate(p, req)
   if reason then
     Controls.cancel(p)
     p.print(reason)
     return
   end
-  local point = event.cursor_position
   reason = Orders.location_error(p, req.origin, point, req.grant)
   if reason then
     p.print(reason)
@@ -456,6 +466,12 @@ function Controls.selected(event)
     end
   end
   review(p, req, point)
+end
+
+function Controls.selected(event)
+  if event.item ~= picker then return end
+  local p = game.get_player(event.player_index)
+  if event.surface == p.surface then Controls.pick(p, event.cursor_position) end
 end
 
 function Controls.closed(event)
