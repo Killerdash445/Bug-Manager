@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="friendly-bug-map/info.json">Development build <strong>2.4.0</strong></a>
+  <a href="friendly-bug-map/info.json">Release candidate <strong>3.0.0</strong></a>
   &nbsp;·&nbsp; Factorio <strong>2.1</strong> (tested on <strong>2.1.25</strong>)
   &nbsp;·&nbsp; <a href="LICENSE">MIT license</a>
 </p>
@@ -25,7 +25,7 @@
 </p>
 
 > [!TIP]
-> **Testing 2.4.0**<br>
+> **Testing 3.0.0** · Pair with Bug API 2.0.0 for all features. Keep a backup and the original mod versions before opening an existing save.<br>
 > Install [Bug API 1.3.0 or later](https://mods.factorio.com/mod/bug-api) and Bug Manager on the server and every client. Use the same versions everywhere. Adaptive travel times need **Bug API 1.4.0 or later**. Orders, automatic defence and traitor transfers require explicit admin setup. Existing grants carry forward.
 >
 > **After an API update** · Bug Manager requests interface version 1. If a required command is unavailable, orders pause while map tracking continues. As an admin, open **Administration → Server → Diagnostics** and select **Check Bug API again**. Restore a compatible build if the problem persists. New orders use native navigation unless an admin selects an experimental profile.
@@ -113,7 +113,9 @@ Select a **Source team** and untick **Show this team's markers on my map** to hi
 2. Choose a command and **click the bugs first**. If they cannot join, the hint tells you why. Click another group without reopening the panel.
 3. Choose the destination or patrol stops. Escort uses your character. Check **Send up to**, then click **Send order**. Use **Change target** to keep the starting point or **Undo last stop** to correct a patrol. **Reselect bugs** starts over. Every stop and recruit needs live visibility.
 
-**See plenty of bugs but cannot select them?** Roaming bugs can look idle. Ask an admin to check **Include wanderers** on the granting rule. Modded bugs may also need an entry under **Units → Include prototypes**. A team’s minimum and the bugs it keeps behind must both fit in the group. Existing orders and reservations stay protected.
+**See plenty of bugs but cannot select them?** Roaming bugs can look idle. Ask an admin to check **Include wanderers** on the granting rule. Modded bugs may also need an entry under **Units → Include prototypes**. A team’s minimum and the bugs it keeps behind must both fit in the group.
+
+**Order ends before departure?** Try recruiting farther from the fight. Bugs that engage an enemy while waiting to leave can drop out of the order. Enabling wanderers keeps existing combat orders and reservations protected.
 
 **Reading the preview** — Cyan rings show the recruitment area and up to 32 candidates. Dashed lines connect the stops in order. Gold rings show the destination or combat radius. A red ring flags a stop that looks obstructed for the largest recruit in the preview. The preview checks the stop itself. Factorio chooses the walking path, so a clear stop can still be unreachable. For Move and Patrol, smaller squads must get closer to each stop. The ring adjusts when you change the squad size.
 
@@ -153,6 +155,25 @@ Open **Administration → Swarms → Swarm orders → Edit selected rule**. Choo
 - Bug API samples up to 256 nearby units. Existing groups and reservations stay protected. **Include wanderers** accepts solo wander commands, including ones a script can imitate. For modded units, enable the rule’s unit override and list eligible prototypes under **Units**. Keep the total to 64 types.
 - Replacing or disabling the granting rule stops its order. Cooldowns survive saves and restarts.
 
+### Combat profiles
+
+With **Bug API 1.8.0 or later**, go to **Administration → Swarms → Combat**.
+Choose the team that owns the bugs. Select a behaviour, review its description,
+then choose **Review changes → Apply to team**. Native keeps normal area attacks.
+Existing orders keep their original settings.
+
+| To change | Use |
+| --- | --- |
+| What to attack | Choose a target priority. Only Attack can receive permission to target a blocking hostile wall. |
+| What to protect | Defend prioritises approaching threats. Escort favours enemies closer to the protected position. |
+| When to withdraw | Choose a threat threshold per surviving bug. Existing loss limits and timers still apply. |
+| Who can reinforce | Follow the sharing rule, allow manual requests only, or switch replacements off. Existing caps still apply. |
+
+These settings apply to new player orders. They grant no command access.
+If a saved profile needs an unavailable API feature, restore **Native** or
+update Bug API before sending combat orders. Keep friendship mutual if you
+want peace after the order ends. Factorio resumes control on release.
+
 ### Navigation profiles
 
 Open **Administration → Swarms → Navigation**. Choose the team that owns the bugs, then click a profile to save it. New orders from every authorised team use that choice. Escort, return trips and existing orders keep their usual movement.
@@ -163,6 +184,7 @@ Open **Administration → Swarms → Navigation**. Choose the team that owns the
 | **Adaptive** | Check short detours near the goal against each bug type. | 1.5.0 |
 | **Wide** | Look for extra space first, then try ordinary clearance. | 1.5.0 |
 | **Regional** | Try longer crossings and check for obstructions ahead. | 1.6.0 |
+| **Route memory** | Recheck nearby routes and try to avoid danger observed in charted areas over the last 30 seconds. | 1.9.0 |
 | **Column** | Send groups in waves, starting with the bugs nearest the target. | 1.7.0 |
 | **Front** | Divide the swarm across its direction of travel before departure. | 1.7.0 |
 
@@ -178,8 +200,11 @@ Under **Administration → Swarms → Teams**, choose a team, surface and mode. 
 - **Expansion** sends eligible bugs from an existing nest to establish a new one. Centre remote view on that nest and use **Use view**, or enter its coordinates. Set recruitment, spacing, population limits and teams to avoid. Successful expeditions consume one settler. Optional population, pollution and evolution thresholds can delay settlement. Factorio’s own expansion continues.
 - **Nest defence** responds to hostile damage on this team and surface. Choose a recruitment radius, group size, defenders to leave behind, duration and cooldown. Guards share the source team’s cooldown with player orders.
 - Copy settings between profiles of the same kind. Choose a new location where required. A copied profile leaves starting evolution blank.
+- **Hold steady** and **Slow growth** change evolution rates and leave the starting value blank. Check the bounds before applying. **Small trips** and **Regular trips** change the interval, settler count and number left behind. Other expansion settings stay as entered.
 
-**Reload** refreshes status and discards unsaved edits. **Stop** ends just the selected mode. Stopping expansion cancels its pending expedition. Existing nests and current evolution remain. `/bug-map off` pauses tracking, player orders and nest defence. Evolution and expansion continue. `/bug-map clear` also stops managed profiles.
+**Review** shows the proposed starting evolution or expedition size and timing. **Reload** refreshes status and discards unsaved edits. **Stop** ends just the selected mode. Stopping expansion cancels its pending expedition. Existing nests and current evolution remain. `/bug-map off` pauses tracking, player orders and nest defence. Evolution and expansion continue. `/bug-map clear` also stops managed profiles.
+
+**Administration → Server → Diagnostics** includes Bug API totals across all mods. A dash means that counter is unavailable. Route memory uses separate observations for each source, surface and receiving team. Using **Native** for all teams keeps saved choices and stops new orders from using route memory.
 
 ## Move a stuck bug to a hostile team
 
@@ -247,11 +272,9 @@ To pause tracking for everyone and remove Bug Manager’s markers, use `/bug-map
 <details>
 <summary><strong>Testing and performance</strong></summary>
 
-**2.0.2** passed all six orders on Factorio 2.1.25 with Bug API 1.3.1 and one connected client in a 91-mod game. When one of 40 recruits was reassigned, 39 continued and returned if the rule allowed it. A separate 2.0.1 upgrade preserved settings and markers after restart.
+**3.0.0 release candidate** · On Factorio 2.1.25 with Bug API 2.0.0, one connected client exercised all six orders on a 91-mod dedicated server. Separate tests covered remote permissions after reconnecting, mixed modded units, surface filters and upgrades from 40 archived builds.
 
-**2.0.1** passed a fresh install and a direct upgrade from 2.0.0 with save and restart on Factorio 2.1.25. All six orders were exercised with one connected client in a 91-mod test, including groups of 100 mixed units for Gather and Defend.
-
-**2.0.0** passed direct upgrades and restarts from 31 archived builds on Factorio 2.1.25, including 1.3.19. One graphical client exercised all six orders in a 91-mod game with Bug API 1.3.0. A separate short test tracked 12,000 units while 24 groups of 100 held their destinations. Simultaneous clients and sustained performance on a mature factory still need testing.
+**Before updating a shared server**, try a copy of your save with two players. Check that each player sees the intended map, that only authorised players can issue orders and that a second player cannot bypass the team's cooldown. Simultaneous clients and sustained play on a mature factory still need a server trial.
 
 For a busy server, try **Settings → Mod settings → Map → Performance preset → Low load**. For a quieter map, reduce the team marker cap or let players choose **Counts only**. Hiding your personal overlay leaves the server’s terrain updates running.
 

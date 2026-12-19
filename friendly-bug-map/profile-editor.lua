@@ -122,6 +122,26 @@ local function populate(box, kind, options)
   if kind ~= "defence" then box.location_row.title.caption = L("pf-" .. kind .. "-point") end
 end
 
+local templates = {
+  evolution = {
+    { "steady", { per_minute = "0", per_nest_lost = "0", per_pollution = "0", taper = "0" } },
+    { "gradual", { per_minute = "0.05", per_nest_lost = "0", per_pollution = "0", taper = "50" } },
+  },
+  expansion = {
+    { "small", { interval = "180", min_units = "3", max_units = "6", leave = "4" } },
+    { "standard", { interval = "60", min_units = "5", max_units = "10", leave = "2" } },
+  },
+}
+
+local function reset_review(box)
+  local tags = box.tags
+  tags.pending = nil
+  box.tags = tags
+  box.review.visible = false
+  box.commands.save.caption = L("pf-review")
+  box.commands.stop.caption = L("pf-stop")
+end
+
 local function load(p, box)
   local force, surface = scope(p, box)
   local kind = modes[box.scope.mode.selected_index] or "evolution"
@@ -133,9 +153,15 @@ local function load(p, box)
   end
   box.tags = tags
   box.result.caption = reason or ""
-  box.review.visible = false
-  box.commands.save.caption = L("pf-review")
-  box.commands.stop.caption = L("pf-stop")
+  reset_review(box)
+  box.presets.visible = info ~= nil and templates[kind] ~= nil
+  if box.presets.visible then
+    for i, template in ipairs(templates[kind]) do
+      local button = box.presets["preset" .. i]
+      button.caption = L("pf-" .. template[1])
+      button.tooltip = L("pf-" .. template[1] .. "-hint")
+    end
+  end
   local record = storage.team_profiles[tags.key]
   box.commands.stop.visible = info ~= nil
     and (info[kind] ~= nil or record ~= nil and record[kind] ~= nil)
@@ -212,9 +238,21 @@ function Editor.build(p, admin)
   mode.items = { L("pf-evolution"), L("pf-expansion"), L("pf-defence") }
   mode.selected_index = 1
   add(box, "label", "status", "")
-  local templates = box.add { type = "flow", name = "templates" }
-  add(templates, "button", "copy_settings", L("copy-settings")).tooltip = L("copy-help")
-  add(templates, "button", "paste_settings", L("paste-settings")).tooltip = L("copy-help")
+  local tools = box.add { type = "flow", name = "templates" }
+  add(tools, "button", "copy_settings", L("copy-settings")).tooltip = L("copy-help")
+  add(tools, "button", "paste_settings", L("paste-settings")).tooltip = L("copy-help")
+  local presets = box.add { type = "flow", name = "presets" }
+  presets.style.vertical_align = "center"
+  add(presets, "label", "title", L("pf-drafts"))
+  add(presets, "button", "preset1", "")
+  add(presets, "button", "preset2", "")
+  local bar = box.add { type = "flow", name = "commands" }
+  add(bar, "button", "reload_profile", L("pf-reload")).tooltip = L("pf-reload-hint")
+  add(bar, "button", "stop", L("pf-stop"))
+  add(bar, "button", "save", L("pf-review")).style = "confirm_button"
+  add(box, "label", "review", "").style.font = "default-bold"
+  add(box, "label", "result", "")
+  box.add { type = "line" }.style.horizontally_stretchable = true
   add(box, "label", "reason", "")
   local location = box.add { type = "flow", name = "location_row" }
   location.style.vertical_align = "center"
@@ -233,12 +271,6 @@ function Editor.build(p, admin)
     state = false,
     tooltip = L("orders-wander-help"),
   }
-  add(box, "label", "review", "").style.font = "default-bold"
-  add(box, "label", "result", "")
-  local bar = box.add { type = "flow", name = "commands" }
-  add(bar, "button", "reload_profile", L("pf-reload")).tooltip = L("pf-reload-hint")
-  add(bar, "button", "stop", L("pf-stop"))
-  add(bar, "button", "save", L("pf-review")).style = "confirm_button"
   load(p, box)
   return box
 end
@@ -323,7 +355,14 @@ local function read(box, force, surface)
       options.position = pos
     end
   end
-  if kind == "evolution" and options.minimum > options.maximum then return nil, L("pf-bounds") end
+  if kind == "evolution" then
+    if options.minimum > options.maximum then return nil, L("pf-bounds") end
+    if
+      options.initial and (options.initial < options.minimum or options.initial > options.maximum)
+    then
+      return nil, L("pf-initial-outside")
+    end
+  end
   if
     kind == "expansion"
     and (options.min_distance > options.max_distance or options.min_units > options.max_units)
@@ -356,7 +395,10 @@ local function apply(p, box, stop)
   if not stop then
     options, err, signature = read(box, force, surface)
   end
-  if err then return err end
+  if err then
+    reset_review(box)
+    return err
+  end
   if not Text.same(tags.pending, signature) then
     tags.pending = signature
     box.tags = tags
@@ -369,6 +411,25 @@ local function apply(p, box, stop)
     )
     box.commands.save.caption = L(stop and "pf-review" or "pf-confirm")
     box.commands.stop.caption = L(stop and "pf-confirm-stop-button" or "pf-stop")
+    if not stop and tags.kind == "evolution" then
+      local start = options.initial or force.get_evolution_factor(surface)
+      local value = math.max(options.minimum, math.min(options.maximum, start))
+      box.review.caption = L(
+        "pf-preview-evolution",
+        box.review.caption,
+        math.floor(value * 10000 + 0.5) / 100,
+        box.inputs.per_minute.text
+      )
+    elseif not stop and tags.kind == "expansion" then
+      box.review.caption = L(
+        "pf-preview-expansion",
+        box.review.caption,
+        options.min_units,
+        options.max_units,
+        options.leave,
+        options.interval / 60
+      )
+    end
     return nil
   end
   local result, reason = Profiles.change(force, surface, tags.kind, options)
@@ -388,6 +449,28 @@ function Editor.event(p, box, el, event)
     load(p, box)
   elseif event.name ~= defines.events.on_gui_click then
     return false
+  elseif el.parent == box.presets and box.presets.visible then
+    local force, surface = scope(p, box)
+    local tags = box.tags
+    if
+      not force
+      or tags.key ~= Profiles.key(force, surface)
+      or tags.revision ~= storage.profile_revision
+    then
+      box.result.caption = L("pf-stale")
+      return true
+    end
+    local options = templates[tags.kind]
+    if not options or (el ~= box.presets.preset1 and el ~= box.presets.preset2) then
+      return false
+    end
+    local preset = options[el == box.presets.preset1 and 1 or 2]
+    for name, value in pairs(preset[2]) do
+      box.inputs[name].text = value
+    end
+    if box.inputs.initial then box.inputs.initial.text = "" end
+    reset_review(box)
+    box.result.caption = L("pf-loaded", L("pf-" .. preset[1]))
   elseif el == box.templates.copy_settings or el == box.templates.paste_settings then
     local force, surface = scope(p, box)
     if not force or not box.inputs.visible or box.tags.revision ~= storage.profile_revision then
@@ -414,11 +497,7 @@ function Editor.event(p, box, el, event)
       if box.inputs.initial then box.inputs.initial.text = "" end
       box.location_row.x.text = ""
       box.location_row.y.text = ""
-      local tags = box.tags
-      tags.pending = nil
-      box.tags = tags
-      box.review.visible = false
-      box.commands.save.caption = L("pf-review")
+      reset_review(box)
       box.result.caption = L("pasted")
     end
   elseif el == box.commands.reload_profile then
@@ -429,6 +508,7 @@ function Editor.event(p, box, el, event)
   elseif el == box.location_row.use_point then
     local force, surface = scope(p, box)
     if force and surface == p.surface then
+      reset_review(box)
       box.location_row.x.text = tostring(p.position.x)
       box.location_row.y.text = tostring(p.position.y)
       box.result.caption = ""

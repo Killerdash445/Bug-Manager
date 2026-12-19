@@ -279,6 +279,8 @@ local function request(p, source, action)
     limit = Plan.settings(grant, action),
     grant = grant,
     revision = storage.revision,
+    combat_profile = Plan.combat(action) and Plan.profile(source) or nil,
+    travel_profile = Plan.navigation(source, action) or "native",
     force = p.force.index,
     surface = p.surface,
     controller = p.controller_type,
@@ -377,6 +379,9 @@ local function confirm(p, req)
   local mode = Plan.navigation(req.source, req.action)
   local guard = Plan.guard_hint(grant, req.action)
   if guard then label(f, "coverage", guard).style.maximal_width = width end
+  if req.combat_profile then
+    label(f, "combat", Plan.tactic_hint(req.combat_profile, req.action)).style.maximal_width = width
+  end
   if mode then
     label(f, "routing", L("routing-preview", L("routing-" .. mode))).style.maximal_width = width
   end

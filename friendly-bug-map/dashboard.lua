@@ -12,6 +12,7 @@ local Guard = require("colony-guard")
 local Activity = require("activity")
 local Icons = require("map-icons")
 local Routing = require("navigation-settings")
+local Combat = require("combat-settings")
 local Traitor = require("traitor")
 local Text = require("ui-text")
 
@@ -34,11 +35,20 @@ local parents = {
   traitors = "admin_swarms",
   profiles = "admin_swarms",
   routing = "admin_swarms",
+  combat = "admin_swarms",
   performance = "admin_system",
   diagnostics = "admin_system",
 }
 local admin_tabs = { "config", "permissions", "team_options", "sources" }
-local server_tabs = { "commands", "traitors", "profiles", "routing", "performance", "diagnostics" }
+local server_tabs = {
+  "commands",
+  "traitors",
+  "profiles",
+  "routing",
+  "combat",
+  "performance",
+  "diagnostics",
+}
 local rules_pages = { permissions = "sharing", commands = "orders", traitors = "traitor" }
 
 local function row(parent, name)
@@ -202,6 +212,7 @@ local function mission(p, b, selected, allowed)
     )
     local navigation = job.phase == "travelling" and job.navigation
     local route = navigation and L("route-" .. navigation) or L("route-live")
+    if job.decision then route = L("combat-" .. job.decision) end
     if phase == "travelling" and job.arrived and not navigation then
       route = L("route-arrived", job.arrived, job.count)
     end
@@ -279,6 +290,21 @@ local function summary(box, page, choices, selected)
   local phase = L("phase-" .. (storage.pass and storage.pass.phase or "idle"))
   local stats = L("admin-status", tracking, phase, storage.last_update or "—")
   if page == "diagnostics" then
+    local report = Bridge.diagnostics()
+    if report then
+      status = L(
+        "api-load",
+        status,
+        report.units,
+        report.routes,
+        report.regions,
+        report.pending,
+        report.missed
+      )
+    end
+    if report and report.waiting then
+      status = L("api-orders", status, report.waiting, report.detached, report.repairs)
+    end
     local profile = Rules.profile()
     local load = L("run-profile", profile[1], profile[2], profile[3], profile[4])
     local census = storage.marker_stats
@@ -331,6 +357,7 @@ end
 function Dashboard.refresh(p, frame, page, tab, choices, selected, allowed)
   local b = frame.body
   if not p.admin and b.admin.profiles then b.admin.profiles.destroy() end
+  if not p.admin and b.admin.combat then b.admin.combat.destroy() end
   frame.footer.visible = p.admin
   frame.footer.administration.visible = not page
   frame.footer.back_player.visible = page ~= nil
@@ -373,7 +400,12 @@ function Dashboard.refresh(p, frame, page, tab, choices, selected, allowed)
   local box = admin.dashboard
   if page == "profiles" and not admin.profiles then ProfileEditor.build(p, admin) end
   if admin.profiles then admin.profiles.visible = page == "profiles" end
-  box.visible = page ~= true and page ~= "sources" and page ~= "profiles"
+  if page == "combat" and not admin.combat then Combat.build(admin) end
+  if admin.combat then
+    admin.combat.visible = page == "combat"
+    if admin.combat.visible then Combat.refresh(admin.combat) end
+  end
+  box.visible = page ~= true and page ~= "sources" and page ~= "profiles" and page ~= "combat"
   if not box.visible then return end
   box.heading.caption = L("nav-" .. page)
   box.hint.caption = L("hint-" .. page)
@@ -428,6 +460,9 @@ local function admin_event(p, frame, el, event, selected, page)
   local box = b.admin.dashboard
   local perf = box.tuning
   if page == "routing" and Routing.event(p, box.routing, el, event) then return true end
+  if page == "combat" and b.admin.combat then
+    if Combat.event(p, b.admin.combat, el, event) then return true end
+  end
   if page == "profiles" and b.admin.profiles then
     if ProfileEditor.event(p, b.admin.profiles, el, event) then return true end
   end

@@ -1,4 +1,28 @@
 ---------------------------------------------------------------------------------------------------
+Version: 3.0.0
+Date: 2026-12-19
+  Features:
+    - Check waiting orders, detached bugs and route repairs for Bug Manager separately from shared Bug API totals.
+  Compatibility:
+    - Use Bug API 2.0.0 for the full diagnostics panel. Older supported builds keep their existing features and the native navigation fallback.
+---------------------------------------------------------------------------------------------------
+Version: 2.6.0
+Date: 2026-12-19
+  Features:
+    - Try Route memory per source team with Bug API 1.9.0. Existing navigation choices stay in place.
+    - Inspect reserved units, routes, temporary regions and event delivery in Diagnostics.
+    - Start from evolution or expansion templates and review their effects before applying.
+  Changes:
+    - Review an order again if its navigation profile changed before confirmation.
+---------------------------------------------------------------------------------------------------
+Version: 2.5.0
+Date: 2026-12-19
+  Features:
+    - Choose behaviour, attack and guard priorities, risk and replacement restrictions per team under Administration → Swarms → Combat.
+    - Review tactical settings before sending an order. Recheck the team profile and permissions at dispatch.
+  Compatibility:
+    - Tactical orders require Bug API 1.8.0. Existing teams keep native area attacks until an admin applies a combat profile.
+---------------------------------------------------------------------------------------------------
 Version: 2.4.0
 Date: 2026-12-18
   Features:

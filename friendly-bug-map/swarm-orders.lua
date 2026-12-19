@@ -21,6 +21,8 @@ function Orders.init()
   storage.order_jobs = storage.order_jobs or {}
   storage.navigation_profiles = storage.navigation_profiles or {}
   storage.navigation_revision = storage.navigation_revision or 0
+  storage.combat_profiles = storage.combat_profiles or {}
+  storage.combat_revision = storage.combat_revision or 0
   storage.order_previous = storage.order_previous or {}
   storage.personal_ready = storage.personal_ready or {}
   storage.order_history = storage.order_history or {}
@@ -33,6 +35,8 @@ end
 
 function Orders.merged(event)
   storage.navigation_profiles[event.source_index] = nil
+  storage.combat_profiles[event.source_index] = nil
+  storage.combat_revision = storage.combat_revision + 1
   storage.navigation_revision = storage.navigation_revision + 1
   local ready = storage.order_ready
   local target = event.destination.index
@@ -145,10 +149,17 @@ function Orders.validate(p, req)
     or req.force ~= p.force.index
     or req.surface ~= p.surface
     or req.controller ~= p.controller_type
+    or req.travel_profile
+      and req.travel_profile ~= (Plan.navigation(req.source, req.action) or "native")
   then
     return L("orders-expired")
   end
   local route = usable(p, req.source)
+  if Plan.combat(req.action) then
+    local profile = Plan.profile(req.source)
+    if profile and not storage.tactical_combat then return L("combat-missing") end
+    if req.combat_profile ~= profile then return L("orders-expired") end
+  end
   if not route or route.rule.orders ~= req.grant or not Plan.available(req.grant, req.action) then
     return L("orders-expired")
   end
@@ -337,10 +348,11 @@ local function launch(p, req, op, spec)
   local options = { min_survivors = 1 }
   if storage.release_stragglers then options.release_stragglers = true end
   local g = req.grant
-  if (g.replacements or 0) > 0 then
+  local profile = req.combat_profile
+  if (g.replacements or 0) > 0 and not (profile and profile.refill == "off") then
     if not storage.reinforcements then return L("new-api") end
     options.replacements = math.min(g.replacements, op.count)
-    options.manual = not g.automatic
+    options.manual = not g.automatic or (profile and profile.refill == "manual") or false
     options.radius = 16
     options.visible_to = p.force.name
   end
@@ -407,6 +419,7 @@ function Orders.send(p, req)
     target = req.target,
     stops = req.points and #req.points,
     initial = op.count,
+    refill = req.combat_profile and req.combat_profile.refill,
     count = op.count,
     player = p.index,
     force = p.force.index,
@@ -441,6 +454,7 @@ function Orders.can_stop(p, job)
 end
 
 function Orders.reinforcement_limit(job)
+  if job.refill == "off" then return 0 end
   return math.min(job.grant.replacements or 0, job.initial or 0)
 end
 
@@ -448,8 +462,8 @@ function Orders.reinforcement_access(p, job)
   if
     not controls(p, job)
     or not storage.reinforcements
-    or job.grant.automatic
-    or (job.grant.replacements or 0) <= 0
+    or (job.grant.automatic and job.refill ~= "manual")
+    or Orders.reinforcement_limit(job) <= 0
   then
     return false, false
   end
@@ -597,6 +611,7 @@ local function outcome(job, op)
   end
   if op.reason then return L("order-interrupted", job.source, op.reason) end
   if recall == "losses" then return L("loss-return", job.source) end
+  if recall == "risk" then return L("combat-return", job.source) end
   if recall == "manual" then return L("manual-return", job.source) end
   if op.state == "completed" and plan and (recall == "timer" or plan.completed > 0) then
     local detached = type(op.resilience) == "table" and op.resilience.detached
@@ -607,6 +622,17 @@ local function outcome(job, op)
   end
   return L("order-interrupted", job.source, reason or op.state)
 end
+
+local decisions = {
+  engage = "engage",
+  watch = "watch",
+  breach = "breaching",
+  position = "position",
+  covered = "covered",
+  flank = "flank",
+  regroup = "regroup",
+  withdraw = "withdraw",
+}
 
 local function poll(index, job, p)
   local result = Bridge.call("get_operation", owner, job.id)
@@ -625,6 +651,8 @@ local function poll(index, job, p)
   end
   local plan = op.orders
   if op.finished then return outcome(job, op) end
+  local combat = plan and plan.phase == "attacking" and plan.combat
+  job.decision = type(combat) == "table" and decisions[combat.decision] or nil
   local route = p and p.force.index == job.force and route_for(p, job.source, job.surface)
   if not route or route.rule.orders ~= job.grant or not Plan.granted(job.grant, job.action) then
     local cancelled = Bridge.call("cancel_operation", owner, job.id)

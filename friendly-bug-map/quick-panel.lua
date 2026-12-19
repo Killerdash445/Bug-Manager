@@ -623,6 +623,7 @@ function Panel.sync(p, scroll_to_top)
       or not frame.body.finder.group_filter
       or not frame.body.admin.sections
       or not frame.body.admin.dashboard.routing.modes.column
+      or not frame.body.admin.server.combat
       or not frame.body.overview.filters.mine_direction
     )
   then

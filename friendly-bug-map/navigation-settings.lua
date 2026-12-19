@@ -3,7 +3,7 @@ local L = require("ui-text").get
 local Plan = require("order-plan")
 local Activity = require("activity")
 local Routing = {}
-local modes = { "native", "adaptive", "wide", "regional", "column", "front" }
+local modes = { "native", "adaptive", "wide", "regional", "column", "front", "memory" }
 
 local function source(name)
   local force = game.forces[name]
@@ -21,6 +21,17 @@ local function source(name)
       return force
     end
   end
+end
+
+Routing.source = source
+
+function Routing.teams(menu)
+  local keys = {}
+  for name in pairs(storage.routes) do
+    if source(name) then keys[#keys + 1] = name end
+  end
+  table.sort(keys)
+  UI.choices(menu, keys, keys)
 end
 
 function Routing.build(parent)
@@ -51,14 +62,7 @@ local function available(mode)
 end
 
 function Routing.refresh(box)
-  if box.tags.rules ~= storage.revision then
-    local keys = {}
-    for name in pairs(storage.routes) do
-      if source(name) then keys[#keys + 1] = name end
-    end
-    table.sort(keys)
-    UI.choices(box.team, keys, keys)
-  end
+  if box.tags.rules ~= storage.revision then Routing.teams(box.team) end
   local name = UI.selected(box.team)
   local force = name and source(name)
   box.tags = {

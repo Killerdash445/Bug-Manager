@@ -18,7 +18,11 @@ function Bridge.pause(method)
   storage.order_recall, storage.order_escort, storage.reinforcements = false, false, false
   storage.release_stragglers = false
   storage.adaptive_travel = false
+  storage.tactical_combat = false
   storage.navigation_modes = {}
+  storage.api_diagnostics = false
+  storage.integration_diagnostics = false
+  storage.api_snapshot = nil
   storage.order_error = method
   return { ok = false, error = "api_unavailable" }
 end
@@ -136,19 +140,56 @@ function Bridge.connect()
   storage.order_error = nil
   storage.release_stragglers = result.release_stragglers == true
   storage.adaptive_travel = result.adaptive_travel == true
+  storage.tactical_combat = result.tactical_combat == true
   local modes = result.navigation_modes
   local squads = result.squad_departure == true
   storage.navigation_modes = { column = squads, front = squads }
+  storage.api_diagnostics = supports("get_status")
+  storage.integration_diagnostics = supports("get_diagnostics")
+  storage.api_snapshot = nil
   if type(modes) == "table" then
     for _, mode in ipairs({ "adaptive", "wide", "regional" }) do
       storage.navigation_modes[mode] = modes[mode] == true
     end
   end
   storage.reinforcements = supports("request_reinforcements")
+  storage.navigation_modes.memory = storage.navigation_modes.regional == true
+    and result.regional_memory == true
   storage.order_api = true
   storage.order_recall = supports("return_swarm")
   storage.order_recall_all = storage.order_recall and supports("list_operations")
   storage.order_escort = storage.order_recall and supports("redirect_guard")
+end
+
+function Bridge.diagnostics()
+  if not storage.api_diagnostics then return end
+  local snapshot = storage.api_snapshot
+  if snapshot and game.tick < snapshot.expires then return snapshot.data end
+  local ok, report = pcall(remote.call, interface, "get_status")
+  local data
+  if ok and type(report) == "table" and report.ok == true then
+    local function count(field, source)
+      local n = (source or report)[field]
+      return type(n) == "number" and n >= 0 and n % 1 == 0 and n or "—"
+    end
+    data = {
+      units = count("reserved_units"),
+      routes = count("cached_corridors"),
+      regions = count("memory_regions"),
+      pending = count("pending_notifications"),
+      missed = count("missed_notifications"),
+    }
+    if storage.integration_diagnostics then
+      local success, own = pcall(remote.call, interface, "get_diagnostics", script.mod_name)
+      if success and type(own) == "table" and own.ok == true then
+        data.waiting = count("waiting", own)
+        data.detached = count("detached", own)
+        data.repairs = count("repairs", own)
+      end
+    end
+  end
+  storage.api_snapshot = { expires = game.tick + 120, data = data }
+  return data
 end
 
 return Bridge

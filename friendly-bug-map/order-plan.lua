@@ -91,6 +91,43 @@ function Plan.combat(action)
   return action == "attack" or action == "escort" or action == "defend"
 end
 
+function Plan.profile(source)
+  local force = game.forces[source]
+  local profile = force and storage.combat_profiles[force.index]
+  if profile and profile.force == force then return profile end
+end
+
+local priorities = {
+  defences = { turret = 100, spawner = 75, unit = 50, production = 0 },
+  intercept = { unit = 100, turret = 55, spawner = 0, production = 0 },
+  nests = { spawner = 100, unit = 50, turret = 55, production = 0 },
+}
+local withdrawal = { early = 1, steady = 3, never = 0 }
+
+local function tactics(profile, action)
+  if not profile then return end
+  local attack = action == "attack"
+  local priority = attack and profile.assault or profile.guard
+  return {
+    mission = action,
+    personality = profile.personality,
+    priorities = priorities[priority],
+    breach = attack and profile.breach or false,
+    risk = withdrawal[profile.risk],
+  }
+end
+
+function Plan.tactic_hint(profile, action)
+  local priority = action == "attack" and profile.assault or profile.guard
+  local breach = action == "attack" and profile.breach
+  return L(
+    "combat-preview",
+    L("combat-" .. profile.personality),
+    L("combat-" .. priority),
+    L(breach and "combat-walls" or "combat-safe")
+  )
+end
+
 function Plan.navigation(source, action)
   if storage.native_only or action == "escort" or not storage.order_api then return end
   local force = game.forces[source]
@@ -108,6 +145,7 @@ local function step(req, point, count)
   if limit > base_travel then timeout = { minimum = timeout, maximum = limit * 60 } end
   return {
     action = attack and "attack_area" or "hold",
+    tactics = attack and tactics(req.combat_profile, a) or nil,
     destination = point,
     radius = Plan.arrival_radius(a, count),
     attack_radius = attack and Plan.attack_radius(g, a) or nil,
@@ -129,6 +167,11 @@ function Plan.build(req, count)
     end
   end
   local mode = Plan.navigation(req.source, req.action)
+  local intelligence
+  if mode == "memory" then
+    mode = "regional"
+    intelligence = { scope = "team", visible_to = game.forces[req.force].name }
+  end
   if mode == "column" or mode == "front" then
     if count > 25 then steps[1].squad = { formation = mode, preferred_size = 25, spacing = 30 } end
   else
@@ -139,6 +182,7 @@ function Plan.build(req, count)
   local threshold = math.ceil(count * (g.retreat or 0) / 100)
   return {
     steps = steps,
+    intelligence = intelligence,
     cycles = req.action == "patrol" and g.laps or 1,
     recall_below = threshold > 1 and threshold or nil,
     recall_after = req.action == "escort" and g.duration * 60 or nil,
