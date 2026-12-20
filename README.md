@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="friendly-bug-map/info.json">Release candidate <strong>3.0.0</strong></a>
+  <a href="friendly-bug-map/info.json">Version <strong>3.0.0</strong></a>
   &nbsp;·&nbsp; Factorio <strong>2.1</strong> (tested on <strong>2.1.25</strong>)
   &nbsp;·&nbsp; <a href="LICENSE">MIT license</a>
 </p>
@@ -272,9 +272,11 @@ To pause tracking for everyone and remove Bug Manager’s markers, use `/bug-map
 <details>
 <summary><strong>Testing and performance</strong></summary>
 
-**3.0.0 release candidate** · On Factorio 2.1.25 with Bug API 2.0.0, one connected client exercised all six orders on a 91-mod dedicated server. Separate tests covered remote permissions after reconnecting, mixed modded units, surface filters and upgrades from 40 archived builds.
+**Multiplayer** · Two clients joined a local Factorio 2.1.25 dedicated server with Bug Manager 3.0.0 and Bug API 2.0.0, first with the base game and then in a 91-mod setup. Scripted checks confirmed separate map views, permission checks at confirmation and one shared cooldown when both players submitted orders in the same tick. On the base game, the player who hid their overlay reconnected while their teammate stayed online. Both kept their settings.
 
-**Before updating a shared server**, try a copy of your save with two players. Check that each player sees the intended map, that only authorised players can issue orders and that a second player cannot bypass the team's cooldown. Simultaneous clients and sustained play on a mature factory still need a server trial.
+**Compatibility** · A separate 91-mod session exercised all six orders with one connected client. Upgrade tests covered 40 archived builds. Test a backup of your own factory before updating a shared server, especially if other mods also issue unit commands.
+
+**Server load** · A dedicated 91-mod test tracked 12,000 bugs with 2,400 assigned to 24 holding orders for 20 minutes of game time. Stopping tracking cleared orders, reservations and markers. The test used a controlled map with no connected clients. Performance on a busy factory will vary.
 
 For a busy server, try **Settings → Mod settings → Map → Performance preset → Low load**. For a quieter map, reduce the team marker cap or let players choose **Counts only**. Hiding your personal overlay leaves the server’s terrain updates running.
 
