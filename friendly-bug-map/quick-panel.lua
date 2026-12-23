@@ -25,7 +25,8 @@ local Browser = require("swarm-browser")
 local add, selected, choices = UI.add, UI.selected, UI.choices
 
 local function tab_for(p)
-  return storage.player_pages[p.index] or "home"
+  local tab = storage.player_pages[p.index]
+  return tab == "activity" and "missions" or tab or "home"
 end
 
 local function panel_views(players)
@@ -191,13 +192,14 @@ local function refresh(p, frame, teams)
   frame.tags = { force = p.force.index, surface = p.surface.index }
   admin.visible = page ~= nil
   select_page(admin, page, p.force)
-  overview.visible = home or editing
+  overview.visible = editing
   overview.filters.visible = editing
   finder.visible = false
   b.orders.visible = false
   if home or (not page and tab == "missions") then
     Controls.refresh(p, b.orders, choices, selected)
   end
+  overview.visible = editing or home and not b.orders.visible
   Dashboard.refresh(p, frame, page, tab, choices, selected, Orders.remote_allowed(p))
   local tools = b.tools
   local allowed, reason
@@ -327,7 +329,7 @@ end
 local function fit(p, frame)
   local b = frame.body
   local size, scale = p.display_resolution, p.display_scale
-  local width = math.min(576, math.max(240, math.floor(size.width / scale) - 70))
+  local width = math.min(648, math.max(240, math.floor(size.width / scale) - 70))
   b.style.width = width
   local header_space = width < 536 and 204 or 166
   b.style.maximal_height = math.max(100, math.floor(size.height / scale) - header_space)
@@ -360,10 +362,9 @@ local function fit(p, frame)
   local actions = b.orders.actions
   actions.order_source.style.width = half
   actions.team.style.width = half
-  for _, button in pairs(b.orders.extra.children) do
-    button.style.width = half
+  for _, card in pairs(b.orders.extra.children) do
+    card.hint.style.maximal_width = inner - 20
   end
-  actions.move.style.width, actions.attack.style.width = half, half
   overview.head.visibility.style.maximal_width = math.floor(inner / 2) - 8
   finder.naming.personal_name.style.width = math.max(90, inner - 124)
   finder.group_search.style.width = inner
@@ -441,20 +442,25 @@ local function open(p, show_filters)
   local row = grid("actions")
   row.add { type = "label", name = "team", style = "heading_2_label", caption = L("orders-team") }
   add(row, "order_source", { type = "drop-down", items = {}, tooltip = L("orders-source") })
-  local extra = grid("extra")
-  local function command(parent, key)
-    local caption = { "", Icons[key], "  ", L("command-" .. key) }
-    local button = add(parent, key, { type = "button", caption = caption })
-    button.style.height = 40
-    button.style.horizontal_align = "left"
-  end
-  command(row, "move")
-  command(row, "attack")
-  for _, key in ipairs({ "defend", "patrol", "gather", "escort" }) do
-    command(extra, key)
-  end
+  row.add { type = "label", name = "quantity", caption = L("quantity"), tooltip = L("quantity-tip") }
+  local amount =
+    add(row, "amount", { type = "textfield", numeric = true, tooltip = L("quantity-tip") })
+  amount.style.width = 90
   local guide = orders.add { type = "label", name = "guide", caption = L("order-steps") }
   guide.style.single_line = false
+  local extra = stretch(orders.add { type = "flow", name = "extra", direction = "vertical" })
+  extra.style.vertical_spacing = 5
+  for _, key in ipairs({ "priority", "area", "escort" }) do
+    local card = stretch(extra.add { type = "flow", name = key, direction = "vertical" })
+    card.style.vertical_spacing = 0
+    local button = stretch(add(card, key, { type = "button", caption = Icons.order(key) }))
+    button.style.height = 38
+    button.style.horizontal_align = "left"
+    local hint = card.add { type = "label", name = "hint", caption = L("order-tip-" .. key) }
+    hint.style.single_line = false
+    hint.style.left_margin = 12
+    hint.style.bottom_margin = 3
+  end
   orders.add { type = "label", name = "status" }.style.single_line = false
   stretch(add(orders, "track_order", { type = "button", caption = L("track-order") }))
   local tools = section(b, "tools")
@@ -501,6 +507,7 @@ local function open(p, show_filters)
       L("preset-minimal"),
       L("preset-balanced"),
       L("preset-detailed"),
+      L("preset-tactical"),
       L("individual"),
     },
   }))
@@ -620,6 +627,8 @@ function Panel.sync(p, scroll_to_top)
     and (
       not frame.body
       or not frame.body.activity
+      or not frame.body.orders
+      or not frame.body.orders.actions.amount
       or not frame.body.finder.group_filter
       or not frame.body.admin.sections
       or not frame.body.admin.dashboard.routing.modes.column
@@ -769,14 +778,20 @@ function Panel.event(event)
     elseif el == frame.body.overview.map_quick and frame.body.overview.visible then
       storage.player_pages[p.index] = "map"
       Panel.sync(p, true)
-    elseif action == "move" or action == "attack" or el.parent == frame.body.orders.extra then
+    elseif action == "priority" or action == "area" or action == "escort" then
       local orders = frame.body.orders
+      local card = orders.extra[action]
       if
         orders.visible
-        and el.visible
-        and (el == orders.actions[action] or el == orders.extra[action])
+        and orders.extra.visible
+        and card.visible
+        and el == card[action]
+        and el.enabled
       then
-        if Controls.start(p, selected(orders.actions.order_source), action) then frame.destroy() end
+        local source = selected(orders.actions.order_source)
+        if Controls.start(p, source, action, nil, orders.actions.amount.text) and frame.valid then
+          frame.destroy()
+        end
       end
     elseif action == "traitor" and el == frame.body.tools.traitor and frame.body.tools.visible then
       if Traitor.start(p) then frame.destroy() end

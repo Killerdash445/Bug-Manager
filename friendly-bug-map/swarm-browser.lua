@@ -329,10 +329,10 @@ local function activate(p, frame, el)
         y = pos.y,
       }
       report.visible = true
-    elseif el == body.commands["use-group"] and Controls.start(p, rec.source, action) then
-      storage.player_pages[p.index] = "missions"
-      frame.destroy()
-      Controls.pick(p, rec.position)
+    elseif
+      el == body.commands["use-group"] and Controls.start(p, rec.source, action, rec.position)
+    then
+      if frame.valid then frame.destroy() end
     end
   end
 end

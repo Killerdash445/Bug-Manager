@@ -15,6 +15,10 @@ end
 
 local plain = #badges + 1
 badges[plain] = L("no-badges")
+for _, action in ipairs({ "priority", "area" }) do
+  badges[#badges + 1] = Icons.order(action)
+  filters[#badges] = action
+end
 
 local styles = {
   { name = "mine_scale", key = "scale", items = { "100%", "75%", "125%" } },
@@ -69,7 +73,7 @@ end
 
 function Personal.viewer(p, policy, active, preset)
   if not p.connected then return end
-  local responsive = preset == "Balanced" or preset == "Detailed"
+  local responsive = preset == "Balanced" or preset == "Detailed" or preset == "Tactical"
   local view = policy ~= "locked" and current(p) or nil
   if not view and not active and not responsive then return end
   view = view or { excluded = {} }

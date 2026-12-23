@@ -2,11 +2,11 @@
   "name": "friendly-bug-map",
   "title": "Bug Manager",
   "author": "Killerdash117",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "factorio_version": "2.1",
   "dependencies": [
     "base >= 2.1.25",
-    "bug-api >= 1.3.0",
+    "bug-api >= 3.0.0",
     "? space-age",
     "? informatron >= 0.5.0",
     "? ArmouredBiters-2_1-update",
@@ -20,5 +20,5 @@
     "? SpidertronPatrols",
     "? aai-vehicles-flame-tumbler"
   ],
-  "description": "Track friendly swarms and share discoveries between teams. Customise your own map. Admins can grant swarm orders and traitor transfers or manage evolution, expansion and nest defence by team and surface. Requires Bug API 1.3.0 or later."
+  "description": "Track friendly swarms, share terrain discoveries and customise your map. With permission, select a priority target, clear an area or request an escort. Admins control swarm access, colonies and traitor transfers. Requires Bug API 3.0.0 or later."
 }

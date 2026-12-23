@@ -16,7 +16,7 @@ local Combat = require("combat-settings")
 local Traitor = require("traitor")
 local Text = require("ui-text")
 
-local player_tabs = { "home", "missions", "map", "groups", "activity", "help" }
+local player_tabs = { "home", "missions", "groups", "map", "help" }
 local sections = { "admin_home", "admin_teams", "admin_swarms", "admin_map", "admin_system" }
 local landing = {
   admin_home = "admin_home",
@@ -83,7 +83,7 @@ local function label(box, name, heading)
 end
 
 local function navigation(frame, width, add)
-  local columns = width < 536 and 3 or 6
+  local columns = width < 560 and 3 or 5
   local nav = frame.player_nav
   if nav and nav.tags.columns == columns then return end
   if nav then nav.destroy() end
@@ -120,6 +120,8 @@ function Dashboard.build(frame, add, section)
   label(mission, "info")
   label(mission, "target_details")
   label(mission, "detail")
+  label(mission, "progress")
+  label(mission, "timeline")
   local actions = row(mission, "buttons")
   button(actions, add, "locate_target")
   button(actions, add, "recall")
@@ -128,6 +130,7 @@ function Dashboard.build(frame, add, section)
   local tracking = row(mission, "tracking")
   button(tracking, add, "follow_swarm")
   button(tracking, add, "reinforce")
+  button(tracking, add, "hold")
   label(mission, "previous")
   local activity = section(b, "activity")
   label(activity, "heading", true).caption = L("recent-orders")
@@ -189,6 +192,8 @@ local function mission(p, b, selected, allowed)
   box.detail.visible = not not job
   box.target_details.visible = job and job.target ~= nil or false
   box.heading.visible = not not job
+  box.progress.visible = job and job.objective or false
+  box.timeline.visible = job and job.events and #job.events > 0 or false
   if not storage.order_api then
     box.info.caption = L("orders-api")
   elseif not job then
@@ -229,6 +234,23 @@ local function mission(p, b, selected, allowed)
       )
     end
     box.detail.caption = budget > 0 and L("route-state", route, job.added or 0, budget) or route
+    if job.objective then
+      local progress = L("progress-loss", job.losses or 0, math.max(0, budget - (job.added or 0)))
+      if job.sectors then
+        progress = L("progress-sector", job.sector, job.sectors, progress)
+      elseif job.target_name then
+        progress =
+          { "", { "?", { "entity-name." .. job.target_name }, job.target_name }, " · ", progress }
+      end
+      box.progress.caption = progress
+      local timeline = {}
+      for i = math.max(1, #(job.events or {}) - 2), #(job.events or {}) do
+        timeline[#timeline + 1] = L("stage-" .. job.events[i].phase)
+      end
+      box.timeline.caption = Text.join(timeline, "  →  ")
+    end
+    box.tracking.hold.visible = Orders.can_hold(p, job) == true
+    box.tracking.hold.caption = L(job.holding and "resume-escort" or "nav-hold")
     local reinforce = box.tracking.reinforce
     reinforce.visible, reinforce.enabled = Orders.reinforcement_access(p, job)
     reinforce.tooltip = L(reinforce.enabled and "hint-reinforce" or "refill-none")
@@ -364,7 +386,7 @@ function Dashboard.refresh(p, frame, page, tab, choices, selected, allowed)
   frame.player_nav.visible = not page
   b.mission.visible = not page and tab == "missions"
   b.guide.visible = not page and tab == "help"
-  b.activity.visible = not page and tab == "activity"
+  b.activity.visible = b.mission.visible and Orders.history(p, true) ~= nil
   if b.activity.visible then
     b.activity.summary.caption = L("activity-team", p.force.name)
     b.activity.history.caption = Orders.history(p) or L("activity-empty-player")
@@ -373,8 +395,7 @@ function Dashboard.refresh(p, frame, page, tab, choices, selected, allowed)
   b.unavailable.caption = L("finder-locked")
   if not page then
     local access = b.orders.visible or Orders.has_access(p)
-    frame.player_nav.missions.visible = access
-    frame.player_nav.activity.visible = access or Orders.history(p, true) ~= nil
+    frame.player_nav.missions.visible = access or Orders.history(p, true) ~= nil
     b.guide.title_issue.visible, b.guide.issue.visible = access, access
     for _, el in pairs(frame.player_nav.children) do
       el.toggled = el.name == tab
@@ -429,7 +450,9 @@ local function mission_click(p, frame, action, allowed)
   local tags = frame.body.mission.tags
   local job = Orders.current(p, tags.source)
   if not job or job.id ~= tags.id then return true end
-  if action == "reinforce" then
+  if action == "hold" then
+    p.print(Orders.hold(p, tags.source, tags.id))
+  elseif action == "reinforce" then
     p.print(Orders.reinforce(p, tags.source, tags.id))
   elseif action == "follow_swarm" then
     if allowed and Orders.follow(p, job) then

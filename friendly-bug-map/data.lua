@@ -19,7 +19,25 @@ for i, action in ipairs(require("map-icons").actions) do
   }
 end
 
+for i, key in ipairs({ "priority", "area" }) do
+  data:extend {
+    {
+      type = "sprite",
+      name = "fbm-map-" .. key,
+      filename = "__friendly-bug-map__/graphics/objectives.png",
+      size = 64,
+      x = (i - 1) * 64,
+      flags = { "gui-icon" },
+    },
+  }
+end
+
 local biter_icon = "__base__/graphics/icons/small-biter.png"
+local target_selection = {
+  border_color = { 1, 0.4, 0.15 },
+  mode = { "any-entity" },
+  cursor_box_type = "entity",
+}
 local order_selection = {
   border_color = { 0.3, 0.9, 1 },
   mode = { "any-tile" },
@@ -32,6 +50,17 @@ local traitor_selection = {
   cursor_box_type = "entity",
 }
 data:extend {
+  {
+    type = "selection-tool",
+    name = "fbm-target-picker",
+    icon = biter_icon,
+    flags = { "only-in-cursor", "not-stackable", "spawnable" },
+    hidden = true,
+    stack_size = 1,
+    skip_fog_of_war = true,
+    select = target_selection,
+    alt_select = target_selection,
+  },
   {
     type = "selection-tool",
     name = "fbm-order-picker",

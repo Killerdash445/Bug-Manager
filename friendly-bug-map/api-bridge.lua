@@ -14,6 +14,8 @@ local required = {
 
 function Bridge.pause(method)
   storage.order_api = false
+  storage.objective_api = false
+  storage.hold_escort = false
   storage.order_recall_all = false
   storage.order_recall, storage.order_escort, storage.reinforcements = false, false, false
   storage.release_stragglers = false
@@ -87,6 +89,26 @@ local function valid(op)
     )
 end
 
+local function objective(o)
+  return type(o) == "table"
+    and Bridge.point(o.destination)
+    and (o.kind == "priority" or o.kind == "area" or o.kind == "escort")
+    and (o.staging == nil or Bridge.point(o.staging))
+    and type(o.events) == "table"
+    and #o.events <= 6
+    and type(o.recruitment) == "table"
+end
+
+local function preview(result, spec)
+  if type(result.unit_ids) ~= "table" or #result.unit_ids > spec.max_units then return false end
+  local seen = {}
+  for _, id in ipairs(result.unit_ids) do
+    if not number(id) or seen[id] then return false end
+    seen[id] = true
+  end
+  return true
+end
+
 function Bridge.call(method, ...)
   local ok, result = pcall(remote.call, interface, method, ...)
   if not ok or type(result) ~= "table" then return Bridge.pause(method) end
@@ -102,10 +124,26 @@ function Bridge.call(method, ...)
     if type(unit) ~= "table" or unit.id ~= (...) or not Bridge.point(unit.position) then
       return Bridge.pause(method)
     end
+  elseif method == "preview_swarm" or method == "preview_objective" then
+    local spec, options = ...
+    if not preview(result, spec) then return Bridge.pause(method) end
+    if
+      options
+      and (
+        not objective(result.objective)
+        or result.objective.kind ~= options.kind
+        or result.count ~= #result.unit_ids
+      )
+    then
+      return Bridge.pause(method)
+    end
   elseif not valid(result.operation) then
     return Bridge.pause(method)
-  elseif method == "reserve_swarm" then
-    local op, spec = result.operation, ...
+  elseif method == "reserve_swarm" or method == "start_objective" then
+    local op, spec, options = result.operation, ...
+    if options and (not objective(op.objective) or op.objective.kind ~= options.kind) then
+      return Bridge.pause(method)
+    end
     if
       op.force ~= spec.force
       or op.surface ~= spec.surface
@@ -115,7 +153,10 @@ function Bridge.call(method, ...)
     then
       return Bridge.pause(method)
     end
-  elseif result.operation.id ~= select(2, ...) then
+  elseif
+    result.operation.id ~= select(2, ...)
+    or result.operation.objective and not objective(result.operation.objective)
+  then
     return Bridge.pause(method)
   end
   return result
@@ -156,6 +197,12 @@ function Bridge.connect()
   storage.navigation_modes.memory = storage.navigation_modes.regional == true
     and result.regional_memory == true
   storage.order_api = true
+  storage.objective_api = supports("preview_objective")
+      and supports("start_objective")
+      and type(result.objectives) == "table"
+      and result.objectives
+    or false
+  storage.hold_escort = supports("hold_escort")
   storage.order_recall = supports("return_swarm")
   storage.order_recall_all = storage.order_recall and supports("list_operations")
   storage.order_escort = storage.order_recall and supports("redirect_guard")

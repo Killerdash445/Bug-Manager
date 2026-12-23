@@ -1,4 +1,12 @@
 ---------------------------------------------------------------------------------------------------
+Version: 4.0.0
+Date: 2026-12-23
+  Features:
+    - Choose Priority Target, Attack Area or Escort with automatic recruitment or a specific count.
+  Compatibility:
+    - Requires Bug API 3.0.0. Existing active low-level orders can still finish.
+    - New attack permissions start off. Review each sharing rule before granting them.
+---------------------------------------------------------------------------------------------------
 Version: 3.0.0
 Date: 2026-12-19
   Features:

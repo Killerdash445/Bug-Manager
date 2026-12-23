@@ -5,6 +5,9 @@ for _, action in ipairs(Icons.actions) do
   Icons[action] = "[img=fbm-map-" .. action .. "]"
 end
 
+Icons.priority = "[img=fbm-map-priority]"
+Icons.area = "[img=fbm-map-area]"
+
 function Icons.order(action)
   return { "", Icons[action], " ", { "bug-manager.orders-" .. action } }
 end

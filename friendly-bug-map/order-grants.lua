@@ -2,39 +2,112 @@ local Plan = require("order-plan")
 local L = require("ui-text").get
 local Grants = {}
 local presets = {
-  { move = true, gather = true },
-  { move = true, defend = true, patrol = true, escort = true },
-  { move = true, attack = true, defend = true, patrol = true, gather = true, escort = true },
+  { escort = true },
+  { priority = true, area = true },
+  { priority = true, area = true, escort = true },
 }
-local attitudes = { -4, 0, 6 }
-local guard_fields = { "guard_radius", "escort_distance" }
-local function fill(section, g)
-  local extra = section.advanced
-  extra.stops.text = tostring(g.stops or 2)
-  extra.replacements.text = tostring(g.replacements or 0)
-  extra.automatic.state = g.automatic == true
-  for _, key in ipairs(guard_fields) do
-    extra[key].text = tostring(g[key] or "")
+local pages = { "recruitment", "intelligence", "targets", "escorts", "overrides" }
+local switches = {
+  recruitment = { "automatic", "team_cancel", "return_home" },
+  intelligence = { "memory" },
+  targets = { "charted" },
+  escorts = { "hold", "allow_passive" },
+}
+local page_for = {
+  retries = "intelligence",
+  squad_size = "intelligence",
+  max_span = "targets",
+  pursuit = "targets",
+  clear_seconds = "targets",
+  escort_distance = "escorts",
+  grace = "escorts",
+}
+local function menu(parent, key, items)
+  local labels = {}
+  for _, item in ipairs(items) do
+    labels[#labels + 1] = L("grant-" .. item)
   end
-  extra.attitude.selected_index = g.aggression == -4 and 1 or g.aggression == 6 and 3 or 2
-  for _, action in ipairs(Plan.actions) do
-    local spec = g.overrides and g.overrides[action] or {}
-    for _, key in ipairs({ "limit", "cooldown" }) do
-      section.individual[action .. key].text = tostring(spec[key] or "")
+  return parent.add {
+    name = key,
+    type = "drop-down",
+    items = labels,
+    selected_index = 1,
+    tags = { fbm_field = "preview" },
+  }
+end
+
+local function inputs(parent, name, columns)
+  local grid = parent.add { type = "table", name = name, column_count = columns or 2 }
+  grid.style.horizontal_spacing = 12
+  grid.style.vertical_spacing = 4
+  return grid
+end
+
+local function fields(box, list, grant, page)
+  for _, spec in ipairs(list) do
+    local key, default, low, high = table.unpack(spec)
+    if not page or (page_for[key] or "recruitment") == page then
+      local hint = L("grant-bound", L("grant-tip-" .. key), default, low, high)
+      box.add { type = "label", caption = L("grant-opt-" .. key), tooltip = hint }
+      box.add {
+        type = "textfield",
+        numeric = true,
+        name = key,
+        text = tostring(grant[key] or default),
+        tooltip = hint,
+      }.style.width =
+        86
     end
   end
 end
 
-function Grants.build(section, g)
-  local presets_row = section.add { type = "flow", name = "templates" }
-  local items = { L("preset-support"), L("preset-defence"), L("preset-all") }
-  for _, rule in ipairs(storage.rules) do
-    if rule.orders then items[#items + 1] = L("preset-copy", rule.name) end
+local function extras(section, grant)
+  for _, page in ipairs(pages) do
+    local row = inputs(section, page, page == "overrides" and 3 or 2)
+    if page == "intelligence" then
+      row.add { type = "label", caption = L("grant-profile"), tooltip = L("grant-profiles-tip") }
+      local list = menu(row, "profile", Plan.profiles)
+      for i, name in ipairs(Plan.profiles) do
+        if name == (grant.intelligence or "coordinated") then list.selected_index = i end
+      end
+    end
+    fields(row, Plan.advanced, grant, page)
+    for _, key in ipairs(switches[page] or {}) do
+      local hint = L("grant-tip-" .. key)
+      row.add { type = "label", caption = L("grant-opt-" .. key), tooltip = hint }
+      row.add { type = "checkbox", name = key, state = grant[key] == true, tooltip = hint }
+    end
   end
-  local menu = presets_row.add { type = "drop-down", name = "list", items = items }
-  menu.selected_index = 1
-  menu.style.width = 232
-  presets_row.add {
+  fields(section.targets, Plan.categories, grant)
+  fields(inputs(section, "budget"), Plan.budget, grant)
+  local grid = section.overrides
+  for _, key in ipairs({ "command", "units", "cooldown" }) do
+    grid.add { type = "label", caption = L("adv-" .. key), tooltip = L("adv-inherit") }
+  end
+  for _, action in ipairs(Plan.actions) do
+    grid.add { type = "label", caption = L("orders-" .. action) }
+    local spec = grant.overrides and grant.overrides[action] or {}
+    for _, key in ipairs({ "limit", "cooldown" }) do
+      local field = grid.add { type = "textfield", name = action .. key, numeric = true }
+      field.style.width = 94
+      field.text, field.tooltip = tostring(spec[key] or ""), L("adv-inherit")
+    end
+  end
+end
+
+function Grants.build(section, grant)
+  local legacy = {}
+  for key in pairs(Plan.legacy) do
+    if grant[key] then legacy[key] = true end
+  end
+  if next(legacy) then
+    legacy.laps, legacy.stops = grant.laps, grant.stops
+    legacy.guard_radius, legacy.aggression = grant.guard_radius, grant.aggression
+    section.tags = { legacy = legacy }
+  end
+  local row = section.add { type = "flow", name = "templates" }
+  menu(row, "list", { "support", "assault", "everything" })
+  row.add {
     type = "button",
     name = "use",
     caption = L("preset-use"),
@@ -49,83 +122,35 @@ function Grants.build(section, g)
     caption = L("order-advanced"),
     tags = { fbm_field = "preview" },
   }
-  local extra = section.add { type = "table", name = "advanced", column_count = 2 }
-  for _, key in ipairs({ "stops", "replacements" }) do
-    extra.add { type = "label", caption = L("adv-" .. key), tooltip = L("adv-" .. key .. "-hint") }
-    extra.add { type = "textfield", name = key, numeric = true }.style.width = 78
-  end
-  extra.add { type = "label", caption = L("adv-automatic") }
-  local auto = extra.add { type = "checkbox", name = "automatic", state = false }
-  auto.tooltip = L("adv-automatic-hint")
-  extra.add { type = "label", caption = L("adv-attitude"), tooltip = L("attitude-help") }
-  local attitudes_list = { L("cautious"), L("normal"), L("bold") }
-  local attitude = extra.add { type = "drop-down", name = "attitude", items = attitudes_list }
-  attitude.tooltip = L("attitude-help")
-  for _, key in ipairs(guard_fields) do
-    local hint = L("adv-" .. key .. "-hint")
-    extra.add { type = "label", caption = L("adv-" .. key), tooltip = hint }
-    extra.add { type = "textfield", name = key, numeric = true, tooltip = hint }.style.width = 78
-  end
-  extra.add { type = "label", caption = L("team-cancel"), tooltip = L("team-cancel-help") }
-  extra.add {
-    type = "checkbox",
-    name = "team_cancel",
-    state = g.team_cancel == true,
-    tooltip = L("team-cancel-help"),
-  }
-  local grid = section.add { type = "table", name = "individual", column_count = 3 }
-  for _, key in ipairs({ "command", "units", "cooldown" }) do
-    grid.add { type = "label", caption = L("adv-" .. key), tooltip = L("adv-inherit") }
-  end
-  for _, action in ipairs(Plan.actions) do
-    grid.add { type = "label", caption = L("orders-" .. action) }
-    for _, key in ipairs({ "limit", "cooldown" }) do
-      local field = grid.add { type = "textfield", name = action .. key, numeric = true }
-      field.style.width = 108
-      field.tooltip = L("adv-inherit")
-    end
-  end
-  fill(section, g)
+  menu(section, "mode", pages)
+  extras(section, grant)
 end
 
 function Grants.direction(section, reset)
   local show = section.settings.visible
-  section.more.visible = show
-  section.templates.visible = show
-  section.advanced.visible = show and section.more.state
-  section.individual.visible = section.advanced.visible
+  section.more.visible, section.templates.visible = show, show
   if reset then
-    section.advanced.team_cancel.state = false
-    fill(section, {})
-  end
-end
-
-function Grants.apply(section)
-  local i = section.templates.list.selected_index
-  local g = presets[i]
-  if not g then
-    for _, rule in ipairs(storage.rules) do
-      if rule.orders then
-        i = i - 1
-        if i == #presets then
-          g = rule.orders
-          break
-        end
+    section.tags = {}
+    for page, keys in pairs(switches) do
+      for _, key in ipairs(keys) do
+        section[page][key].state = false
       end
     end
   end
-  if not g then return end
-  local grid = section.settings
-  for _, action in ipairs(Plan.actions) do
-    grid[action].state = g[action] == true and grid[action].enabled
+  section.mode.visible = show and section.more.state
+  for i, page in ipairs(pages) do
+    section[page].visible = section.mode.visible and section.mode.selected_index == i
   end
-  if g.limit then
-    for _, spec in ipairs(Plan.limits) do
-      grid[spec[1]].text = tostring(g[spec[1]] or spec[2])
-    end
-    fill(section, g)
-    section.more.state = true
-    Grants.direction(section, false)
+  section.budget.visible = section.intelligence.visible
+    and Plan.profiles[section.intelligence.profile.selected_index] == "custom"
+end
+
+function Grants.apply(section)
+  local g = presets[section.templates.list.selected_index]
+  if not g then return end
+  for _, action in ipairs(Plan.actions) do
+    local el = section.settings[action]
+    el.state = g[action] == true and el.enabled
   end
 end
 
@@ -134,25 +159,38 @@ local function number(field, low, high)
   if n and n % 1 == 0 and n >= low and n <= high then return n end
 end
 
+local function read(section, g, specs, group)
+  for _, spec in ipairs(specs) do
+    local k, _, low, high = table.unpack(spec)
+    local input = section[group or page_for[k] or "recruitment"][k]
+    g[k] = number(input, low, high)
+    if not g[k] then return L("orders-bad-value", L("grant-opt-" .. k), low, high) end
+  end
+end
+
 function Grants.read(section, g)
-  local extra = section.advanced
-  if extra.team_cancel.state and not g.cancel then return L("team-cancel-error") end
-  g.team_cancel = extra.team_cancel.state
-  for _, key in ipairs(guard_fields) do
-    if extra[key].text ~= "" then
-      g[key] = number(extra[key], 3, 24)
-      if not g[key] then return L("orders-bad-value", L("adv-" .. key), 3, 24) end
+  for k, v in pairs(section.tags.legacy or {}) do
+    g[k] = v
+  end
+  for page, keys in pairs(switches) do
+    for _, key in ipairs(keys) do
+      g[key] = section[page][key].state
     end
   end
-  g.stops = number(extra.stops, 2, 12)
-  g.replacements = number(extra.replacements, 0, 100)
-  g.aggression = attitudes[extra.attitude.selected_index]
-  if not g.stops or not g.replacements or not g.aggression then return L("advanced-error") end
-  if g.patrol and Plan.limit(g, "patrol", g.stops) >= 3599 then return L("patrol-time") end
-  g.automatic = extra.automatic.state and g.replacements > 0
+  if g.team_cancel and not g.cancel then return L("team-cancel-error") end
+  g.intelligence = Plan.profiles[section.intelligence.profile.selected_index]
+  if not g.intelligence then return L("advanced-error") end
+  local issue = read(section, g, Plan.advanced)
+    or read(section, g, Plan.categories, "targets")
+    or read(section, g, Plan.budget, "budget")
+  if issue then return issue end
+  if g.priority or g.area then
+    if g.unit + g.structure + g.spawner + g.turret == 0 then return L("no-targets") end
+  end
   if g.replacements > 0 and not storage.reinforcements then return L("new-api") end
+  local grid = section.overrides
   for _, key in ipairs(Plan.actions) do
-    local a, b = section.individual[key .. "limit"], section.individual[key .. "cooldown"]
+    local a, b = grid[key .. "limit"], grid[key .. "cooldown"]
     if a.text ~= "" or b.text ~= "" then
       local cap = number(a, g.minimum, g.limit)
       local seconds = number(b, 1, 3600)
@@ -164,4 +202,5 @@ function Grants.read(section, g)
     end
   end
 end
+
 return Grants

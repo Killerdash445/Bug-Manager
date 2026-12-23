@@ -300,7 +300,6 @@ end)
 script.on_event(
   { ev.on_gui_checked_state_changed, ev.on_gui_selection_state_changed, ev.on_gui_text_changed },
   function(e)
-    if e.name == ev.on_gui_text_changed and Controls.amount(e) then return end
     if not Panel.event(e) then RuleEditor.field_event(e) end
   end
 )
@@ -404,6 +403,7 @@ script.on_event(ev.on_player_removed, function(e)
   storage.player_pages[e.player_index] = nil
   storage.swarm_names[e.player_index] = nil
   storage.order_previous[e.player_index] = nil
+  storage.objective_preferences[e.player_index] = nil
   storage.order_history[e.player_index] = nil
   storage.watching[e.player_index] = nil
   storage.personal_ready[e.player_index] = nil
