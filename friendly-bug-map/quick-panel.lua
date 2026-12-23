@@ -40,7 +40,7 @@ local function panel_views(players)
       local page = p.admin and storage.expanded_team_settings[p.index]
       local tab = tab_for(p)
       if not page and (tab == "missions" or tab == "activity") and not Orders.has_access(p) then
-        if tab ~= "activity" or not Orders.history(p, true) then
+        if not Orders.history(p, true) then
           tab = "home"
           storage.player_pages[p.index] = tab
         end
@@ -369,6 +369,7 @@ local function fit(p, frame)
   finder.naming.personal_name.style.width = math.max(90, inner - 124)
   finder.group_search.style.width = inner
   finder.group_filter.style.width = inner
+  finder.group_sort.style.width = inner
   options.source.style.width = inner
   options.preset.style.width = inner
   options.alias_row.alias_field.style.width = math.max(80, inner - 116)
@@ -463,6 +464,9 @@ local function open(p, show_filters)
   end
   orders.add { type = "label", name = "status" }.style.single_line = false
   stretch(add(orders, "track_order", { type = "button", caption = L("track-order") }))
+  for i = orders.get_index_in_parent(), b.mission.get_index_in_parent() + 1, -1 do
+    b.swap_children(i, i - 1)
+  end
   local tools = section(b, "tools")
   stretch(add(tools, "traitor", { type = "button", caption = L("traitor-pick") }))
   tools.add { type = "label", name = "traitor_scope", style = "semibold_label" }.style.single_line =
@@ -629,7 +633,7 @@ function Panel.sync(p, scroll_to_top)
       or not frame.body.activity
       or not frame.body.orders
       or not frame.body.orders.actions.amount
-      or not frame.body.finder.group_filter
+      or not frame.body.finder.group_sort
       or not frame.body.admin.sections
       or not frame.body.admin.dashboard.routing.modes.column
       or not frame.body.admin.server.combat

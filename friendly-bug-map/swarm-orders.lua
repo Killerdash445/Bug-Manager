@@ -30,6 +30,7 @@ function Orders.init()
   storage.watching = storage.watching or {}
   storage.order_map_dirty = {}
   storage.order_pins = storage.order_pins or {}
+  storage.order_layers = storage.order_layers or {}
   storage.max_deployments = storage.max_deployments or 64
   Bridge.connect()
 end
@@ -461,19 +462,19 @@ function Orders.assess(p, req)
   if problem then return {}, problem end
   if req.origin then return assess(p, req, route) end
   local options = candidates(p, req, route)
-  local best, point, details
+  local best, point, details, partial
   for i = 1, math.min(#options, 4) do
     req.origin = options[i].position
     local units, reason, code = assess(p, req, route)
     if units and (not best or #units > #best) then
-      best, point, details = units, req.origin, req.assessment
+      best, point, details, partial = units, req.origin, req.assessment, req.partial
       if #units >= (req.quantity or details.recommended) then break end
     elseif reason then
       problem = reason
       if code ~= "insufficient_units" and code ~= "out_of_range" then break end
     end
   end
-  req.origin, req.assessment = point, details
+  req.origin, req.assessment, req.partial = point, details, partial
   if not best then return {}, problem or L("roster-search", req.source, req.grant.range) end
   return best
 end
@@ -494,7 +495,8 @@ function Orders.send(p, req)
     return L("orders-bad-value", L("orders-limit"), g.minimum or 1, limit)
   end
   local spec = specification(p, req, route)
-  local result = Bridge.call("start_objective", spec, Plan.build(p, req))
+  local options = Plan.build(p, req)
+  local result = Bridge.call("start_objective", spec, options)
   if not result.ok then return rejection(result, req) end
   local op = result.operation
   if not recruits(p, op.unit_ids, nearby_units(p, spec)) then
@@ -518,7 +520,8 @@ function Orders.send(p, req)
     deadline = op.orders.deadline,
     area = req.area,
     staging = op.objective.staging,
-    manual = Plan.build(p, req).manual,
+    manual = options.manual,
+    follow = options.follow,
     remote = req.controller == defines.controllers.remote,
     initial = op.count,
     refill = req.combat_profile and req.combat_profile.refill,
@@ -542,7 +545,7 @@ function Orders.current(p, source)
   if not job or job.force ~= p.force.index or job.surface ~= p.surface then return end
   local route = usable(p, source)
   if route and route.rule.orders == job.grant and Plan.granted(job.grant, job.action) then
-    return job
+    return job, route.rule
   end
 end
 

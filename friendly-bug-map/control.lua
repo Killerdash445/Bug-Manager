@@ -275,7 +275,7 @@ commands.add_command("bug-map", L("command-help"), function(e)
 end)
 
 script.on_event(ev.on_gui_click, function(e)
-  if Controls.click(e) then return end
+  if Controls.click(e, Panel.reset) then return end
   if Traitor.click(e) then return end
   if not Panel.event(e) then RuleEditor.click(e, status, Panel.reset) end
 end)

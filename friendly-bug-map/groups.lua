@@ -150,7 +150,7 @@ function Groups.sample(p, e, f, recent, pos, output, id)
       m.families[family] = (m.families[family] or 0) + 1
     end
   end
-  if style.preset == "Detailed" then
+  if style.preset == "Detailed" or style.preset == "Tactical" then
     local name = recent.prototype
     m.types = m.types or {}
     m.types[name] = (m.types[name] or 0) + 1
@@ -275,7 +275,7 @@ end
 function Groups.label(m, source_name, style)
   if m.kind == "bug" and m.count < style.label_min then return "" end
   if style.preset == "Minimal" then return "" end
-  if style.preset == "Detailed" and m.types then
+  if (style.preset == "Detailed" or style.preset == "Tactical") and m.types then
     return L("map-label", source_name, L("count-" .. m.kind, m.count)), breakdown(m)
   end
   if style.preset == "Individual" then

@@ -33,7 +33,14 @@ function Browser.build(finder, stretch)
     tooltip = L("find-hint"),
   }))
   filter.selected_index = 1
+  add(finder, "group_sort", {
+    type = "drop-down",
+    items = { L("largest-first"), L("nearest-first"), L("by-source") },
+    selected_index = 1,
+    tooltip = L("sort-help"),
+  })
   finder.add { type = "label", name = "empty" }
+  finder.add { type = "label", name = "search_for", caption = L("search-for") }
   stretch(
     add(finder, "group_search", { type = "textfield", text = "", tooltip = L("search-help") })
   )
@@ -166,7 +173,9 @@ local function refresh_locate(p, body, allowed)
   local distance = math.floor(math.sqrt(dx * dx + dy * dy))
   local job = record.source and Orders.current(p, record.source)
   local mission = job and job.groups and job.groups[key]
-  local activity = mission and Icons.order(job.action) or ""
+  local activity = mission
+      and L("active-group", Icons.order(job.action), job.id, L("stage-" .. job.phase))
+    or ""
   local range = L(same_surface and "from-player" or "from-centre", distance)
   body.selection.caption = L("swarm-detail", body.selection.caption, range, activity, record.source)
   local saved = report.tags
@@ -211,6 +220,27 @@ local function include(p, filter, rec, key, names, missions)
   return rec.kind == filter or rec.families and rec.families[filter]
 end
 
+local function order_groups(p, keys, sort)
+  if sort == 1 then return keys end
+  local origin = p.physical_surface == p.surface and p.physical_position or p.position
+  local ranks, ordered = {}, {}
+  for _, key in ipairs(keys) do
+    local rec = storage.tags[key]
+    if rec then
+      local pos = rec.position
+      ranks[key] = sort == 2 and ((pos.x - origin.x) ^ 2 + (pos.y - origin.y) ^ 2)
+        or rec.source
+        or ""
+      ordered[#ordered + 1] = key
+    end
+  end
+  table.sort(ordered, function(a, b)
+    if ranks[a] == ranks[b] then return a < b end
+    return ranks[a] < ranks[b]
+  end)
+  return ordered
+end
+
 local function group_choices(p, filter, query, keys, names)
   local aliases = Display.preferences(p.force).aliases
   local missions = {}
@@ -232,11 +262,14 @@ local function group_choices(p, filter, query, keys, names)
         or alias:lower():find(query, 1, true)
       then
         local kind = rec.kind or "bug"
-        local sig = alias .. "\0" .. kind .. "\0" .. tostring(rec.count)
+        local x, y = math.floor(rec.position.x / 32), math.floor(rec.position.y / 32)
+        local cell = x .. ", " .. y
+        local sig = alias .. "\0" .. kind .. "\0" .. tostring(rec.count) .. "/" .. cell
         local size = rec.count and L("count-" .. kind, rec.count) or L("pending-count")
         local index = #result.keys + 1
         result.keys[index] = key
-        result.labels[index] = L("group-number", L("group-entry", nickname or alias, size), id)
+        local title = L("group-number", L("group-entry", nickname or alias, size), id)
+        result.labels[index] = L("group-cell", title, cell)
         if filter == "active" then
           local action = missions[source].action
           result.labels[index] = { "", Icons[action], " ", result.labels[index] }
@@ -266,11 +299,12 @@ function Browser.refresh(p, body, keys, cache)
   local query = body.group_search.text:lower():match("^%s*(.-)%s*$")
   local names = storage.swarm_names[p.index]
   local filter = filters[body.group_filter.selected_index] or "all"
-  if names or filter == "named" or filter == "active" then cache = nil end
-  local cache_key = filter .. "/" .. query
+  local sort = body.group_sort.selected_index
+  if names or filter == "named" or filter == "active" or sort == 2 then cache = nil end
+  local cache_key = sort .. "/" .. filter .. "/" .. query
   local items = cache and cache[cache_key]
   if not items then
-    items = group_choices(p, filter, query, keys, names)
+    items = group_choices(p, filter, query, order_groups(p, keys, sort), names)
     if cache then cache[cache_key] = items end
   end
   choices(body.actions.group_list, items.keys, items.labels, items.signatures)
@@ -283,7 +317,9 @@ function Browser.refresh(p, body, keys, cache)
   body.empty.visible = not body.actions.visible
   body.empty.caption = items.labels[1]
   body.group_search.visible = #keys > 0 or query ~= ""
+  body.search_for.visible = body.group_search.visible
   body.group_filter.visible = #keys > 0 or filter ~= "all"
+  body.group_sort.visible = body.group_filter.visible
   refresh_locate(p, body, true)
 end
 
@@ -343,7 +379,10 @@ function Browser.event(p, frame, event)
   local ev = defines.events
   if event.name == ev.on_gui_text_changed and el == body.group_search then
     Browser.refresh(p, body, el.tags.keys or {})
-  elseif event.name == ev.on_gui_selection_state_changed and el == body.group_filter then
+  elseif
+    event.name == ev.on_gui_selection_state_changed
+    and (el == body.group_filter or el == body.group_sort)
+  then
     Browser.refresh(p, body, body.group_search.tags.keys or {})
   elseif
     event.name == ev.on_gui_selection_state_changed
@@ -351,6 +390,9 @@ function Browser.event(p, frame, event)
   then
     body.report.tags = {}
     refresh_locate(p, body)
+    if body.commands.visible and body.commands["check-recruits"].enabled then
+      activate(p, frame, body.commands["check-recruits"])
+    end
   elseif
     event.name == ev.on_gui_click
     and el.type == "button"

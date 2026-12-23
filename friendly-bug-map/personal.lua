@@ -274,7 +274,8 @@ function Personal.refresh(p, overview, pref, sources, choices, selected)
 end
 
 function Personal.change(p, event, box, action, selected)
-  local policy = Display.preferences(p.force).policy or "custom"
+  local pref = Display.preferences(p.force)
+  local policy = pref.policy or "custom"
   if policy == "locked" or not box.visible then return end
   local el, ev = event.element, defines.events
   local controls = box.controls

@@ -22,8 +22,8 @@ function Controls.editor(box, grant)
   grant = grant or { admins = true }
   local section = box.add { type = "flow", name = "orders", direction = "vertical" }
   section.style.horizontally_stretchable = true
-  local heading = storage.objective_api and "orders-intro" or "orders-api"
-  label(section, "intro", L(heading))
+  local intro = storage.objective_api and "orders-intro" or "orders-api"
+  label(section, "intro", L(intro))
   for _, key in ipairs({ "forward", "reverse" }) do
     section.add {
       type = "checkbox",
@@ -40,7 +40,10 @@ function Controls.editor(box, grant)
   heading("order-actions")
   grid.style.horizontal_spacing = 16
   for _, key in ipairs(Plan.flags) do
-    if key == "admins" then heading("order-access") end
+    if key == "admins" then
+      grid.add { type = "empty-widget" }
+      heading("order-access")
+    end
     grid.add {
       type = "checkbox",
       name = key,
@@ -57,7 +60,7 @@ function Controls.editor(box, grant)
   heading("order-limits")
   for _, field in ipairs(limits) do
     local key, default, low, high = table.unpack(field)
-    local hint = key == "retreat" and L("retreat-hint") or L("orders-bounds", low, high)
+    local hint = L("order-default", default, low, high)
     grid.add { type = "label", caption = L("orders-" .. key), tooltip = hint }
     local input = grid.add {
       type = "textfield",
@@ -92,8 +95,6 @@ function Controls.direction(box, source, receiver, reset)
   section.reverse.caption = possible and L("orders-allow", source, receiver) or L("traitor-choose")
   section.forward.tooltip = section.forward.caption
   section.reverse.tooltip = section.reverse.caption
-  section.settings.visible = section.forward.state or section.reverse.state
-  section.help.visible = section.settings.visible
   Grants.direction(section, reset or not possible)
 end
 
@@ -312,7 +313,7 @@ local function review(p, req)
   line("terms", L("dispatch-terms", req.estimate, req.grant.duration, cooldown))
   line("roster", report(nil, req.estimate, o.recruitment, req.partial))
   if req.entity then
-    line("entity", L("target-confirm", req.entity.localised_name, o.distance))
+    line("chosen_target", L("target-confirm", req.entity.localised_name, o.distance))
   elseif req.area then
     line("area", L("sectors-confirm", o.sectors, o.distance))
   else
@@ -456,7 +457,7 @@ function Controls.closed(e)
   end
 end
 
-function Controls.click(e)
+function Controls.click(e, back)
   local p = game.get_player(e.player_index)
   local req = storage.order_requests[p.index]
   if not req then return end
@@ -465,6 +466,7 @@ function Controls.click(e)
     local frame = p.gui.left.fbm_order_hint
     if not frame or el ~= frame.cancel then return end
     Controls.cancel(p)
+    back(p)
     return true
   end
   local f = p.gui.screen.fbm_confirm_order
@@ -484,6 +486,7 @@ function Controls.click(e)
   end
   if el ~= f.actions.send then
     Controls.cancel(p)
+    back(p)
     return true
   end
   if f.escort then

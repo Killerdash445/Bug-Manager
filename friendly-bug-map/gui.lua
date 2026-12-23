@@ -468,18 +468,34 @@ local function select_page(frame, page)
   box.scroll_to_top()
 end
 
+local function changed(frame, d)
+  d.discard, d.dirty = nil, true
+  frame.action_bar.children[1].caption = L("cancel")
+  frame.caption = L("editing-draft", L(d.i and "edit-title" or "new-title"))
+  frame.error.visible = false
+end
+
 function RuleEditor.field_event(event)
   local el = event.element
-  if not el or not el.valid or el.get_mod() ~= script.mod_name or not el.tags.fbm_field then
-    return
-  end
+  if not el or not el.valid or el.get_mod() ~= script.mod_name then return end
   local p = game.get_player(event.player_index)
   local d = storage.editors[p.index]
   if not p.admin or not d or d.rev ~= storage.revision or d.mode ~= "edit" then return end
   local frame = p.gui.screen[root]
+  if not frame then return end
   local box = frame.body
-  d.discard = nil
-  frame.action_bar.children[1].caption = L("cancel")
+  local parent = el.parent
+  while parent and parent ~= box do
+    parent = parent.parent
+  end
+  if not parent or el.tags.fbm_field == "browse" then return end
+  if el.tags.fbm_field == "order_page" then
+    Grants.direction(box.orders)
+    box.scroll_to_top()
+    return
+  end
+  changed(frame, d)
+  if not el.tags.fbm_field then return end
   if el.tags.fbm_field == "preview" then
     if el == box.fields.field_source or el == box.fields.field_receiver then
       update_grant(box, d.names, true)
@@ -901,7 +917,7 @@ function RuleEditor.click(event, status, open_marker_panel)
     return
   end
   if a == "cancel" then
-    if d.mode == "edit" and not d.discard then
+    if d.mode == "edit" and d.dirty and not d.discard then
       local f = p.gui.screen[root]
       d.discard = true
       f.error.visible = true
@@ -931,6 +947,7 @@ function RuleEditor.click(event, status, open_marker_panel)
     d.discard = nil
     frame.action_bar.children[1].caption = L("cancel")
     if a == "template" and el.parent == frame.body.templates and el.parent.visible then
+      changed(frame, d)
       local outputs = frame.body.outputs
       local mode = el.name
       local defaults = Rules.new()
@@ -942,7 +959,14 @@ function RuleEditor.click(event, status, open_marker_panel)
       return
     end
     if a == "order_preset" and el == frame.body.orders.templates.use then
+      changed(frame, d)
       Grants.apply(frame.body.orders)
+      return
+    end
+    if a == "order_defaults" and el == frame.body.orders.defaults and el.visible then
+      changed(frame, d)
+      Grants.defaults(frame.body.orders)
+      Grants.direction(frame.body.orders)
       return
     end
     if frame.progress.visible then
@@ -987,6 +1011,7 @@ function RuleEditor.click(event, status, open_marker_panel)
     local f = p.gui.screen[root]
     local fields = f.body.fields
     if a == "swap" then
+      changed(f, d)
       fields.field_source.selected_index, fields.field_receiver.selected_index =
         fields.field_receiver.selected_index, fields.field_source.selected_index
       update_grant(f.body, d.names, true)

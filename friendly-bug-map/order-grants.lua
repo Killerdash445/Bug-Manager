@@ -32,7 +32,7 @@ local function menu(parent, key, items)
     type = "drop-down",
     items = labels,
     selected_index = 1,
-    tags = { fbm_field = "preview" },
+    tags = { fbm_field = key == "profile" and "preview" or "browse" },
   }
 end
 
@@ -122,14 +122,28 @@ function Grants.build(section, grant)
     caption = L("order-advanced"),
     tags = { fbm_field = "preview" },
   }
-  menu(section, "mode", pages)
+  section.swap_children(5, #section.children)
+  local mode = menu(section, "mode", pages)
+  mode.tags = { fbm_field = "order_page" }
+  section.add {
+    type = "button",
+    name = "defaults",
+    caption = L("restore-section"),
+    tooltip = L("restore-section-help"),
+    tags = { fbm = "order_defaults" },
+  }
   extras(section, grant)
 end
 
 function Grants.direction(section, reset)
-  local show = section.settings.visible
-  section.more.visible, section.templates.visible = show, show
+  local show = section.forward.state or section.reverse.state
+  section.more.visible = show
+  section.more.tags = { fbm_field = "order_page" }
+  section.settings.visible = show and not section.more.state
+  section.templates.visible = section.settings.visible
+  section.help.visible = section.settings.visible
   if reset then
+    section.more.state = false
     section.tags = {}
     for page, keys in pairs(switches) do
       for _, key in ipairs(keys) do
@@ -138,11 +152,39 @@ function Grants.direction(section, reset)
     end
   end
   section.mode.visible = show and section.more.state
+  section.defaults.visible = section.mode.visible
   for i, page in ipairs(pages) do
     section[page].visible = section.mode.visible and section.mode.selected_index == i
   end
   section.budget.visible = section.intelligence.visible
     and Plan.profiles[section.intelligence.profile.selected_index] == "custom"
+end
+
+function Grants.defaults(section)
+  local page = pages[section.mode.selected_index]
+  if not page or not section.mode.visible then return end
+  local row = section[page]
+  local function reset(box, list)
+    for _, spec in ipairs(list) do
+      local field = box[spec[1]]
+      if field and field.type == "textfield" then field.text = tostring(spec[2]) end
+    end
+  end
+  reset(row, Plan.advanced)
+  for _, key in ipairs(switches[page] or {}) do
+    row[key].state = false
+  end
+  if page == "intelligence" then
+    row.profile.selected_index = 2
+    reset(section.budget, Plan.budget)
+  elseif page == "targets" then
+    reset(row, Plan.categories)
+  elseif page == "overrides" then
+    for _, key in ipairs(Plan.actions) do
+      row[key .. "limit"].text = ""
+      row[key .. "cooldown"].text = ""
+    end
+  end
 end
 
 function Grants.apply(section)
