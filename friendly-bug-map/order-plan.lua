@@ -124,9 +124,9 @@ end
 function Plan.build(p, req)
   local g, combat = req.grant, req.combat_profile
   local escort = req.action == "escort"
-  local mode = Plan.navigation(req.source, req.action)
+  local mode = Plan.navigation(req.source, req.action) or "native"
   local memory = mode == "memory" or g.memory == true
-  local formation = mode == "column" or mode == "front"
+  local formation = (mode == "column" or mode == "front") and mode or nil
   if formation then mode = "native" end
   if mode == "memory" then mode = "regional" end
   local budget
@@ -149,10 +149,12 @@ function Plan.build(p, req)
     profile = g.intelligence or "coordinated",
     budget = budget,
     memory = memory,
-    navigation = storage.native_only and "native" or mode,
-    formation = formation and Plan.navigation(req.source, req.action) or nil,
+    navigation = mode,
+    formation = formation,
     squad_size = g.squad_size,
     priorities = priority_weights(g, combat, escort),
+    personality = combat and combat.personality or nil,
+    breach = req.action == "area" and combat and combat.breach == true or false,
     risk = combat and withdrawal[combat.risk],
     retreat = g.retreat,
     retries = g.retries,

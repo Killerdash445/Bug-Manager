@@ -49,6 +49,11 @@ local function panel_views(players)
       if page == true or page == "sources" or (not page and (tab == "home" or tab == "map")) then
         need_sources = true
       end
+      if not page and tab == "home" then
+        local home = teams[id].home or {}
+        teams[id].home = home
+        home[p.surface.index] = home[p.surface.index] or {}
+      end
       if not page and tab == "groups" then
         count_markers = true
         local surfaces, index = teams[id].surfaces, p.surface.index
@@ -73,7 +78,20 @@ local function panel_views(players)
       local team = teams[rec.force.index]
       if team then
         team.total = team.total + 1
-        if rec.kind == "bug" then team.bugs = team.bugs + (rec.count or 1) end
+        if rec.kind == "bug" then
+          team.bugs = team.bugs + (rec.count or 1)
+          local samples = team.home and team.home[rec.marker.surface.index]
+          if samples then
+            local previous = samples[rec.source]
+            if
+              not previous
+              or (rec.count or 1) > (previous.record.count or 1)
+              or (rec.count or 1) == (previous.record.count or 1) and key < previous.key
+            then
+              samples[rec.source] = { key = key, record = rec }
+            end
+          end
+        end
         if rec.compact then team.extra = team.extra + 1 end
         if rec.symbol then team.extra = team.extra + 1 end
         if rec.styles then team.extra = team.extra + table_size(rec.styles) end
@@ -197,7 +215,8 @@ local function refresh(p, frame, teams)
   finder.visible = false
   b.orders.visible = false
   if home or (not page and tab == "missions") then
-    Controls.refresh(p, b.orders, choices, selected)
+    local samples = team.home and team.home[p.surface.index]
+    Controls.refresh(p, b.orders, choices, selected, pref.aliases, samples)
   end
   overview.visible = editing or home and not b.orders.visible
   Dashboard.refresh(p, frame, page, tab, choices, selected, Orders.remote_allowed(p))
@@ -447,6 +466,8 @@ local function open(p, show_filters)
   local amount =
     add(row, "amount", { type = "textfield", numeric = true, tooltip = L("quantity-tip") })
   amount.style.width = 90
+  local available = orders.add { type = "label", name = "available", tooltip = L("sample-hint") }
+  available.style.single_line = false
   local guide = orders.add { type = "label", name = "guide", caption = L("order-steps") }
   guide.style.single_line = false
   local extra = stretch(orders.add { type = "flow", name = "extra", direction = "vertical" })

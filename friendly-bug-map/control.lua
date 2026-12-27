@@ -28,6 +28,7 @@ local function remember_settings()
 end
 
 script.on_init(function()
+  storage.manager_schema = 1
   storage.enabled = true
   storage.rules = {}
   storage.revision = 0
@@ -62,6 +63,11 @@ local function migrate(old_version)
 end
 
 script.on_configuration_changed(function(event)
+  assert(
+    storage.manager_schema == nil or storage.manager_schema == 1,
+    "Unsupported Bug Manager save format. Use the matching mod version and save."
+  )
+  storage.manager_schema = 1
   local change = event.mod_changes and event.mod_changes[script.mod_name]
   local upgrading = change and change.old_version and change.old_version ~= change.new_version
   Profiles.init()

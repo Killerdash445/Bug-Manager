@@ -1,4 +1,5 @@
 local Display = require("display")
+local Plan = require("order-plan")
 local Rules = require("rules")
 local L = require("ui-text").get
 
@@ -23,10 +24,25 @@ end
 local styles = {
   { name = "mine_scale", key = "scale", items = { "100%", "75%", "125%" } },
   { name = "mine_alpha", key = "alpha", items = { "100%", "75%", "50%" } },
-  { name = "mine_jobs", key = "jobs", items = badges },
 }
 
+local function mission_choices(saved)
+  local keys, labels = {}, {}
+  local function add(id, title)
+    keys[#keys + 1], labels[#labels + 1] = id, title
+  end
+  for id, title in ipairs(badges) do
+    if id ~= plain and not Plan.legacy[filters[id]] then add(id, title) end
+  end
+  if Plan.legacy[filters[saved]] then add(saved, L("legacy-filter", badges[saved])) end
+  add(plain, badges[plain])
+  return keys, labels
+end
+
+local mission_keys, mission_labels = mission_choices()
+
 function Personal.zoom(p)
+  if p.controller_type ~= defines.controllers.remote then return "count" end
   local zoom = p.zoom
   return zoom < 0.035 and "icon" or zoom < 0.09 and "count" or "team"
 end
@@ -181,6 +197,7 @@ function Personal.build(overview, options, add)
   for _, style in ipairs(styles) do
     menu(controls, add, style.name, style.items, L(style.name .. "-help"))
   end
+  menu(controls, add, "mine_jobs", {}, L("mine_jobs-help"))
   menu(controls, add, "mine_source", {}, L("source-hint"))
   add(box, "mine_include", {
     type = "checkbox",
@@ -243,7 +260,12 @@ function Personal.refresh(p, overview, pref, sources, choices, selected)
   box.summary.tooltip = L("saved-hint")
   if not box.visible then return end
   local controls = box.controls
-  if #controls.mine_jobs.items ~= #badges then controls.mine_jobs.items = badges end
+  local keys, labels = mission_keys, mission_labels
+  if Plan.legacy[filters[view.jobs]] then
+    keys, labels = mission_choices(view.jobs)
+  end
+  choices(controls.mine_jobs, keys, labels, keys)
+  controls.mine_jobs.selected_index = index(keys, view.jobs)
   controls.mine_level.enabled = policy == "custom"
   box.mine_direction.enabled = policy == "custom"
   box.mine_route.state = Personal.routes(p, policy)
@@ -252,7 +274,7 @@ function Personal.refresh(p, overview, pref, sources, choices, selected)
   controls.mine_level.selected_index = index(levels, level)
   controls.mine_minimum.selected_index = index(minimums, view.minimum)
   for _, style in ipairs(styles) do
-    controls[style.name].enabled = policy == "custom" or style.key == "jobs"
+    controls[style.name].enabled = policy == "custom"
     controls[style.name].selected_index = controls[style.name].enabled and view[style.key] or 1
   end
   local source = controls.mine_source
@@ -285,16 +307,16 @@ function Personal.change(p, event, box, action, selected)
   elseif event.name == ev.on_gui_selection_state_changed then
     local i = el.selected_index
     for _, style in ipairs(styles) do
-      if
-        el == controls[style.name]
-        and style.items[i]
-        and (policy == "custom" or style.key == "jobs")
-      then
+      if el == controls[style.name] and style.items[i] and policy == "custom" then
         edit(p)[style.key] = i > 1 and i or nil
         return true
       end
     end
-    if el == controls.mine_level and levels[i] and policy == "custom" then
+    if el == controls.mine_jobs then
+      local mode = selected(el)
+      if not badges[mode] then return end
+      edit(p).jobs = mode > 1 and mode or nil
+    elseif el == controls.mine_level and levels[i] and policy == "custom" then
       edit(p).level = i > 1 and levels[i] or nil
     elseif el == controls.mine_minimum and minimums[i] then
       edit(p).minimum = i > 1 and minimums[i] or nil

@@ -201,12 +201,25 @@ local function number(field, low, high)
   if n and n % 1 == 0 and n >= low and n <= high then return n end
 end
 
+local function invalid(section, page, message)
+  section.more.state = true
+  for i, key in ipairs(pages) do
+    if key == page then section.mode.selected_index = i end
+  end
+  Grants.direction(section)
+  return message
+end
+
 local function read(section, g, specs, group)
   for _, spec in ipairs(specs) do
     local k, _, low, high = table.unpack(spec)
-    local input = section[group or page_for[k] or "recruitment"][k]
+    local page = group or page_for[k] or "recruitment"
+    local input = section[page][k]
     g[k] = number(input, low, high)
-    if not g[k] then return L("orders-bad-value", L("grant-opt-" .. k), low, high) end
+    if not g[k] then
+      local message = L("orders-bad-value", L("grant-opt-" .. k), low, high)
+      return invalid(section, page == "budget" and "intelligence" or page, message)
+    end
   end
 end
 
@@ -219,17 +232,23 @@ function Grants.read(section, g)
       g[key] = section[page][key].state
     end
   end
-  if g.team_cancel and not g.cancel then return L("team-cancel-error") end
+  if g.team_cancel and not g.cancel then
+    return invalid(section, "recruitment", L("team-cancel-error"))
+  end
   g.intelligence = Plan.profiles[section.intelligence.profile.selected_index]
   if not g.intelligence then return L("advanced-error") end
   local issue = read(section, g, Plan.advanced)
     or read(section, g, Plan.categories, "targets")
-    or read(section, g, Plan.budget, "budget")
+    or g.intelligence == "custom" and read(section, g, Plan.budget, "budget")
   if issue then return issue end
   if g.priority or g.area then
-    if g.unit + g.structure + g.spawner + g.turret == 0 then return L("no-targets") end
+    if g.unit + g.structure + g.spawner + g.turret == 0 then
+      return invalid(section, "targets", L("no-targets"))
+    end
   end
-  if g.replacements > 0 and not storage.reinforcements then return L("new-api") end
+  if g.replacements > 0 and not storage.reinforcements then
+    return invalid(section, "recruitment", L("new-api"))
+  end
   local grid = section.overrides
   for _, key in ipairs(Plan.actions) do
     local a, b = grid[key .. "limit"], grid[key .. "cooldown"]
@@ -237,7 +256,11 @@ function Grants.read(section, g)
       local cap = number(a, g.minimum, g.limit)
       local seconds = number(b, 1, 3600)
       if a.text ~= "" and not cap or b.text ~= "" and not seconds then
-        return L("override-error", L("orders-" .. key), g.minimum, g.limit)
+        return invalid(
+          section,
+          "overrides",
+          L("override-error", L("orders-" .. key), g.minimum, g.limit)
+        )
       end
       g.overrides = g.overrides or {}
       g.overrides[key] = { limit = cap, cooldown = seconds }

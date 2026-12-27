@@ -1,11 +1,25 @@
 ---------------------------------------------------------------------------------------------------
 Version: 4.0.0
-Date: 2026-12-23
+Date: 2026-12-24
   Features:
-    - Choose Priority Target, Attack Area or Escort with automatic recruitment or a specific count.
+    - Choose Priority Target, Attack Area or Escort. Pick a swarm and leave the quantity blank for Auto or enter an exact count.
+    - Review potential recruits, staging points, target or search area and the shared cooldown before sending an order.
+    - Follow progress, losses, recent events and results in Active Orders. Hold or resume an escort where permitted.
+    - Use Swarms to compare groups, check available recruits and choose a starting location.
+    - Tactical map detail adds objective icons, approaches and area boundaries. Personal filters and visibility leave teammates' views unchanged.
+  Changes:
+    - Separate player controls from Administration. Configure permitted objectives, target types, decision profiles, recruitment and escort options by rule.
+    - Set team navigation and combat preferences. Team preferences cannot increase a rule's replacement budget.
+    - Refresh the in-game help and optional Informatron guide for the new order workflow.
+  Bugfixes:
+    - Recheck access, targets and recruits at confirmation. Declined previews do not spend the source team's cooldown.
+    - Handle unavailable API capabilities and incomplete replies without disabling map tracking.
+    - Honour Native navigation when a team has no saved route preference.
+    - Keep a saved mission filter for an older order until you choose another filter.
   Compatibility:
-    - Requires Bug API 3.0.0. Existing active low-level orders can still finish.
-    - New attack permissions start off. Review each sharing rule before granting them.
+    - Requires Bug API 3.0.0 or later and Factorio 2.1.25 or later in the 2.1 series.
+    - Existing supported orders can finish. Old attack permissions do not enable the two new attack objectives.
+    - Review the Orders tab on each sharing rule after upgrading. Existing escort permissions still apply.
 ---------------------------------------------------------------------------------------------------
 Version: 3.0.0
 Date: 2026-12-19

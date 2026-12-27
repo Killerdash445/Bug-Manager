@@ -169,13 +169,17 @@ function Orders.validate(p, req)
   return blocked(p, req.source, route), route
 end
 
-local function visible(p, point)
+local function visible(p, point, charted)
   local chunk = { math.floor(point.x / 32), math.floor(point.y / 32) }
-  return p.surface.is_chunk_generated(chunk) and p.force.is_chunk_visible(p.surface, chunk)
+  if not p.surface.is_chunk_generated(chunk) or p.force.get_surface_hidden(p.surface) then
+    return false
+  end
+  if charted then return p.force.is_chunk_charted(p.surface, chunk) end
+  return p.force.is_chunk_visible(p.surface, chunk)
 end
 
-function Orders.location_error(p, origin, point, grant)
-  if not visible(p, point) or (origin and not visible(p, origin)) then
+function Orders.location_error(p, origin, point, grant, area)
+  if not visible(p, point, area and grant.charted) or (origin and not visible(p, origin)) then
     return L("orders-visibility")
   end
   if origin and (origin.x - point.x) ^ 2 + (origin.y - point.y) ^ 2 > grant.range ^ 2 then
@@ -201,8 +205,9 @@ local function specification(p, req, route)
   }
 end
 
-local function preview(spec)
-  local result = Bridge.call("preview_swarm", spec)
+local function preview(p, spec)
+  if not storage.visible_previews then return nil, L("preview-unavailable") end
+  local result = Bridge.call("preview_swarm", spec, p.force.name)
   if result.ok ~= true then
     if result.error == "policy_owner" then return nil, L("orders-other-mod") end
     if type(result.error) == "string" then return nil, L("orders-failure", result.error) end
@@ -212,6 +217,16 @@ local function preview(spec)
     return nil, L("preview-unavailable")
   end
   return result
+end
+
+function Orders.sample(p, source, point)
+  local route = usable(p, source)
+  if not route or blocked(p, source, route) or not visible(p, point) then return end
+  local g = route.rule.orders
+  local spec =
+    specification(p, { grant = g, origin = point, source = source, limit = g.limit }, route)
+  local result = preview(p, spec)
+  if result and result.breakdown then return result.breakdown, result.truncated end
 end
 
 local function nearby_units(p, spec)
@@ -253,12 +268,10 @@ local function unavailable(p, spec, result, matches)
     end
     return L("recruit-empty", spec.force, spec.radius)
   end
-  for _, unit in ipairs(matches) do
-    if not visible(p, unit.position) then return L("orders-visibility") end
-  end
+  if result.breakdown and result.breakdown.nearby == 0 then return L("orders-visibility") end
   if not spec.allow_wander then
     spec.allow_wander, spec.single_wander = true, true
-    local alternative = preview(spec)
+    local alternative = preview(p, spec)
     if alternative and #alternative.unit_ids > 0 then return L("recruit-wander") end
   end
   if result.truncated then return L("recruit-crowded") end
@@ -274,7 +287,7 @@ function Orders.preview(p, req)
     return {}, reason or L("orders-visibility")
   end
   local spec = specification(p, req, route)
-  local result, problem = preview(spec)
+  local result, problem = preview(p, spec)
   if not result then return {}, problem end
   local matches = nearby_units(p, spec)
   if #result.unit_ids == 0 then return {}, unavailable(p, spec, result, matches) end
@@ -346,6 +359,15 @@ function Orders.watch(p)
 end
 
 local problems = {
+  raid_ended = "raid-ended",
+  losses = "loss-return",
+  risk = "combat-return",
+  disconnected = "escort-ended",
+  player_denied = "escort-ended",
+  surface_changed = "escort-ended",
+  character_lost = "escort-ended",
+  scan_limit = "scan-ended",
+  engagement_stalled = "combat-stalled",
   area_limit = "area-large",
   area_hidden = "orders-visibility",
   target_hidden = "orders-visibility",
@@ -405,7 +427,7 @@ local function validate_target(p, req)
     return L("area-invalid")
   end
   if not Bridge.point(req.target) then return L("orders-expired") end
-  return Orders.location_error(p, req.origin, req.target, req.grant)
+  return Orders.location_error(p, req.origin, req.target, req.grant, req.action == "area")
 end
 
 local function distance(a, b)
@@ -533,7 +555,7 @@ function Orders.send(p, req)
     grant = g,
     action = req.action,
   }
-  Activity.log(p, "dispatch", L("job-title", req.source, op.id, L("orders-" .. req.action)))
+  Activity.log(p, "dispatch", L("dispatch-summary", req.source, op.id, L("orders-" .. req.action)))
   storage.order_map_dirty[p.force.index] = true
   storage.player_pages[p.index] = "missions"
   return L("objective-started", req.source, op.count, cooldown)
@@ -787,6 +809,10 @@ local function poll(index, job, p)
     op.force ~= job.source
     or (not op.finished and job.surface.valid and op.surface ~= job.surface.name)
   then
+    Bridge.pause("operation_scope")
+    return
+  end
+  if job.objective and (not op.objective or op.objective.kind ~= job.action) then
     Bridge.pause("operation_scope")
     return
   end

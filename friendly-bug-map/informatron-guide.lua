@@ -17,7 +17,7 @@ local pages = {
   swarm_orders = {
     "orders",
     { "orders", "give_order", "order_types", "preview_order" },
-    { "progress", "follow_order", "reinforce", "return_order" },
+    { "progress", "follow_order", "escort", "reinforce", "return_order" },
   },
   team_setup = {
     "management",
@@ -34,7 +34,7 @@ local pages = {
   },
   team_display = {
     "team_controls",
-    { "presets", "minimal", "balanced", "detailed" },
+    { "presets", "minimal", "balanced", "detailed", "tactical" },
     { "source" },
     { "example_name" },
   },

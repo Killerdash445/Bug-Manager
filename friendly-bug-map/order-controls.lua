@@ -109,12 +109,17 @@ function Controls.read(section, rule)
   then
     return L("orders-invalid")
   end
+  local function invalid(reason)
+    section.more.state = false
+    Grants.direction(section)
+    return reason
+  end
   local grid = section.settings
   local enabled = false
   for _, key in ipairs(Plan.actions) do
     if grid[key].state then enabled = true end
   end
-  if not enabled and not section.tags.legacy then return L("orders-choose") end
+  if not enabled and not section.tags.legacy then return invalid(L("orders-choose")) end
   local grant = { forward = section.forward.state, reverse = section.reverse.state }
   for _, key in ipairs(Plan.flags) do
     grant[key] = grid[key].state
@@ -123,12 +128,14 @@ function Controls.read(section, rule)
     local key, _, low, high = table.unpack(field)
     local value = tonumber(grid[key].text)
     if not value or value % 1 ~= 0 or value < low or value > high then
-      return L("orders-bad-value", L("orders-" .. key), low, high)
+      return invalid(L("orders-bad-value", L("orders-" .. key), low, high))
     end
     grant[key] = value
   end
-  if grant.minimum > grant.limit then return L("order-min-error") end
-  local problem = Permissions.read(grid, grant) or Grants.read(section, grant)
+  if grant.minimum > grant.limit then return invalid(L("order-min-error")) end
+  local permissions = Permissions.read(grid, grant)
+  if permissions then return invalid(permissions) end
+  local problem = Grants.read(section, grant)
   if problem then return problem end
   rule.orders = grant
 end
@@ -137,7 +144,7 @@ local function report(problem, count, d, partial)
   if problem then return problem end
   if not d then return L("recruit-estimate", count, 16) end
   local active = (d.commanded or 0) + (d.grouped or 0) + (d.distracted or 0)
-  local unavailable = active + (d.inactive or 0) + (d.wandering or 0)
+  local unavailable = active + (d.inactive or 0) + (d.wandering or 0) + (d.unknown or 0)
   return L(
     "roster-counts",
     d.available,
@@ -146,18 +153,52 @@ local function report(problem, count, d, partial)
     unavailable,
     d.assigned or 0,
     d.protected or 0,
-    partial and L("sample-only") or ""
+    partial and L("sample-only") or "",
+    d.incompatible or 0
   )
 end
 
-function Controls.refresh(p, box, choices, selected)
+local function availability(p, field, source, sample)
+  field.visible = false
+  if not sample or not storage.visible_previews then return end
+  local point = sample.record.position
+  if Orders.location_error(p, nil, point) then return end
+  local tags = field.tags
+  if
+    tags.key ~= sample.key
+    or tags.revision ~= storage.revision
+    or tags.source ~= source
+    or game.tick >= (tags.expires or 0)
+  then
+    local d, partial = Orders.sample(p, source, point)
+    tags = {
+      key = sample.key,
+      source = source,
+      revision = storage.revision,
+      expires = game.tick + 180,
+    }
+    if d then
+      field.caption = L("sample-size", d.available, d.nearby, partial and L("sample-only") or "")
+      tags.known = true
+    end
+    field.tags = tags
+  end
+  field.visible = tags.known == true
+end
+
+function Controls.refresh(p, box, choices, selected, aliases, samples)
   local names = Orders.sources(p)
   local active = storage.player_pages[p.index] == "missions"
   box.visible = #names > 0
   if not box.visible then return end
   local row = box.actions
   local first = row.order_source.selected_index == 0
-  choices(row.order_source, names, names)
+  local labels = {}
+  for i, name in ipairs(names) do
+    local alias = aliases and aliases[name]
+    labels[i] = alias and alias .. " (" .. name .. ")" or name
+  end
+  choices(row.order_source, names, labels)
   local saved = storage.objective_preferences[p.index] or {}
   if first then
     for i, name in ipairs(names) do
@@ -186,6 +227,8 @@ function Controls.refresh(p, box, choices, selected)
     end
   end
   local creating = not active and not current and count > 0
+  local sample = creating and not reason and samples and samples[source]
+  availability(p, box.available, source, sample)
   row.amount.visible, row.quantity.visible = creating, creating
   box.extra.visible, box.guide.visible = creating, creating
   box.track_order.visible = current ~= nil and not active

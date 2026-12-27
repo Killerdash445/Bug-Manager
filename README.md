@@ -8,9 +8,9 @@
 </p>
 
 <p align="center">
-  <a href="friendly-bug-map/info.json"><strong>Bug Manager 3.0.0</strong></a> ·
+  <a href="friendly-bug-map/info.json"><strong>Bug Manager 4.0.0</strong></a> ·
   Factorio <strong>2.1.25+</strong> (2.1 series) ·
-  <a href="https://mods.factorio.com/mod/bug-api"><strong>Bug API required</strong></a> ·
+  <a href="https://mods.factorio.com/mod/bug-api"><strong>Bug API 3.0.0+ required</strong></a> ·
   <a href="LICENSE">MIT</a>
 </p>
 
@@ -27,8 +27,8 @@
 ## Start here
 
 Install **Bug Manager** and **[Bug API](https://mods.factorio.com/mod/bug-api)** on the server and every client.
-Use matching versions everywhere. **Bug API 1.3.0** is the minimum for Bug Manager 3.0.0.
-Choose **Bug API 2.0.0** for all features. Space Age is optional.
+Use the same pair on every machine. Bug Manager 4.0.0 requires **Bug API 3.0.0 or later**.
+Space Age is optional. See the [upgrade notes](#multiplayer-and-upgrades) before loading an existing world.
 
 > [!IMPORTANT]
 > **A new save starts with no sharing rules.** An admin must [choose which team's bugs to track](#set-up-team-sharing).
@@ -39,9 +39,9 @@ Choose **Bug API 2.0.0** for all features. Space Age is optional.
 | Open Bug Manager | Click the **biter beside the hotbar**. Pin **Bug Manager** from **⋮** if hidden. |
 | Hide icons and labels just for me | Click the **biter in the remote map toolbar**. Terrain updates continue. |
 | Find a particular group | **[Swarms](#find-a-swarm) → Locate group** |
-| Send bugs or check a mission | **[Orders](#temporary-orders)** or **Overview → View active order** |
+| Send bugs or check a mission | **[Orders](#temporary-orders)** or **Active Orders** |
 | Let a teammate issue commands | **[Administration → Swarms → Swarm orders](#grant-access)** |
-| Move a stuck bug to a hostile team | **[Overview → Mark a traitor](#move-a-stuck-bug-to-a-hostile-team)** |
+| Move a stuck bug to a hostile team | **[Orders → Mark a traitor](#move-a-stuck-bug-to-a-hostile-team)** |
 | Recover a missing panel | Run `/bug-map reset-ui` in game. |
 
 **Updating a server?** [Back up the save and matching mods first](#multiplayer-and-upgrades).
@@ -73,70 +73,45 @@ A rule with a missing team waits until the team exists or an admin edits the rul
 
 ## Temporary orders
 
+**Choose the outcome.** Bug API handles recruitment, assembly, movement, rechecks and recovery.
+Factorio handles local movement and collisions. Bugs walk to the objective and can be delayed or blocked.
+
+| Order | Your selection | How it ends |
+| --- | --- | --- |
+| **Priority Target** | Click one visible hostile unit, nest, turret or permitted structure. | The group follows that target. Destruction completes the objective. Losing the target or a change in diplomacy can stop it. |
+| **Attack Area** | Drag a rectangle within the permitted size. | The swarm checks sections for eligible enemies and repeats empty sweeps before reporting clear. New arrivals can restart the search. |
+| **Escort** | Choose a follow gap and confirm. | Guards follow your physical character, including while you use remote view. The assignment ends on dismissal, loss of access or its time limit. |
+
 ### Send a swarm
 
-**Player · Bug Manager → Orders** &nbsp; · &nbsp; [Grant access as an admin](#grant-access)
-
-1. **Choose a team and command.** Start with an empty cursor. You see the orders available to you on this surface.
-2. **Click the bugs first.** Pick a group away from combat. If too few bugs can join, click a different group without reopening the panel.
-3. **Choose the destination.** Select a point, an area or a route. Escort uses your character.
-4. **Review and send.** Adjust **Send up to**, check the preview and click **Send order**. Use **Change target**, **Undo last stop** or **Reselect bugs** to correct a selection.
-
-| Order | What to select | What the swarm does |
-| --- | --- | --- |
-| **Move** | One point | Walks there and waits. |
-| **Attack** | Centre of an area | Engages its usual enemies within 12 tiles by default. |
-| **Defend** | A position to protect | Guards an 8-tile radius by default. |
-| **Gather** | A rally point | Recruits within 32 tiles. The rally radius grows from 6 to 12 tiles with group size. |
-| **Patrol** | 2–12 stops, within the rule's limit | Visits each stop, waits and repeats for the allowed laps. Choose **Finish route** to end selection early. |
-| **Escort** | Confirm your character | Guards your character as you move, even while your camera is in remote view. |
+1. Open **Orders** with an empty cursor. Pick an authorised swarm. Leave **Bugs** blank for **Auto** or enter an exact count within the rule's limits.
+2. Choose an objective and select the target if needed. The mod searches visible groups near the objective. To recruit from a specific place, begin in **[Swarms](#find-a-swarm) → Start here**.
+3. Check the estimated recruits, destination, time limit and shared cooldown. Cyan rings mark the search radius and the positions of up to 32 potential recruits when you opened the preview. Dashed lines show a proposed approach. Bugs can move before you confirm.
+4. Choose **Send order**. **Change target** revises an attack. **Q** cancels the picker before confirmation. Availability and access are checked again when you send.
 
 > [!TIP]
-> **A label showing 237 bugs doesn't mean 237 are available.** Try **Swarms → Check recruits**.
-> Bugs can be fighting, reserved, in another group or needed as defenders. For roaming bugs, ask an admin to check **Include wanderers**.
-
-Every recruit and stop needs live visibility. Remote orders require a separate grant.
-One player order can run per source team across all players, rules and surfaces. **Recall and cancellation keep the shared cooldown.**
-
-<details>
-<summary><strong>Read the map preview</strong> · recruitment, destinations and blocked stops</summary>
-
-| Preview | Meaning |
-| --- | --- |
-| Cyan rings | Recruitment area and up to 32 candidate bugs. |
-| Dashed lines | Stops in selection order. Factorio determines the actual walking path. |
-| Gold ring | Destination or combat radius. Smaller Move and Patrol squads need to get closer. |
-| Red ring | The stop looks obstructed for the largest candidate. Try nearby open ground. |
-
-A clear stop can still be unreachable. Check for a way out of the starting area and a crossing wide enough for the squad.
-
-</details>
+> **Why does a group of 237 bugs have only 10 recruits?** The marker counts the whole group.
+> The estimate in Orders samples the largest marked group on this surface. **Swarms → Check recruits** checks a particular location.
+> Existing assignments, combat, solo wanderers, unit filters and reserved defenders can all reduce availability.
 
 ### Follow an active order
 
-Open **Overview → View active order** or **Orders** for progress, detached bugs and the destination.
-**Activity** keeps your last five results on this team. A queued order can still lose recruits before departure.
+Open **Active Orders** and choose the source. Check who sent the swarm, its current phase,
+surviving numbers, replacements, objective position, time remaining and recent activity.
+An accepted order can still fail during assembly or travel.
 
-| Control | What happens |
+| Control | When to use it |
 | --- | --- |
-| **Map pin** | Marks one charted destination for you. Turn the guide line off in **My map** to keep just the pin. |
-| **View target** | Centres the map on the destination. |
-| **Follow swarm** | Follows a visible member while the rule and your Factorio permissions allow remote view. |
-| **Reinforce** | Requests replacements after losses, within the remaining budget. |
-| **Recall swarm** | Requests a return home. |
-| **Cancel order** | Releases the bugs where they are, if permitted. |
+| **View target** · **Follow swarm** | Locate the objective or follow a visible member when remote access allows it. |
+| **Highlight route** | Emphasise this objective on your own map. Click again to remove the highlight. |
+| **Reinforce** | Request eligible replacements when losses, policy and remaining budget allow. |
+| **Hold here** · **Resume escort** | Pause or resume following without ending the escort. **Passive** is available at confirmation if permitted. |
+| **Recall swarm** | Ask survivors to walk back. They still need a route. |
+| **Cancel order** | Release the group where it is, when authorised. |
 
-Survivors try to return after the last stop. Escort requests a return if you disconnect, change surface or move out of range.
-
-<details>
-<summary><strong>Travel limits, route guidance and reinforcements</strong></summary>
-
-- With Bug API 1.4.0 or later, Move, Attack, Defend, Gather and Patrol allow two to five minutes per approach based on distance and the slowest unit type. The timer is a **limit**. Time at a stop begins on arrival. The whole mission, including the return, has a separate limit of just under an hour.
-- The guide line can show up to two charted turns on the current leg. A blue circle shows the guard area for Defend or Escort. Unpin the destination if it overlaps a name on the minimap.
-- The sender or an authorised admin can request reinforcements when enabled. The search checks for matching, visible units within 16 tiles of the survivors. Check how many actually joined.
-- If a squad stops, check the reported stop, lap and arrival count. The movement indicator follows the centre of the group, so some members may still be moving. With Bug API 1.3.1 or later, a squad can continue after losing members if it still meets the rule's limits.
-
-</details>
+All players commanding the same source share **one active player order and one cooldown**.
+Recall and cancellation leave the cooldown running. A different source has its own limit.
+If a group stalls, check its result and choose a nearer group or a clearer approach.
 
 ## On the map
 
@@ -146,22 +121,21 @@ Hiding it leaves teammates' preferences, terrain discovery, refresh and normal F
 | Map button | Action |
 | --- | --- |
 | **Click** | Show or hide your overlay. A crossed-out biter means hidden. |
-| **Right-click** | Open **My map**. Personal changes save immediately for your current team. |
+| **Right-click** | Open **My Map**. Personal changes save immediately for your current team. |
 | **Shift-click** | Show the overlay and cycle through the allowed label styles. |
 
-[![Remote view with the map toggle beside the surface list, the hotbar shortcut below and separate Attack, Defend and Patrol markers](docs/images/map-orders.png)](docs/images/map-orders.png)
-
-**Red target** · Attack &nbsp; **Blue shield** · Defend &nbsp; **Yellow arrows** · Patrol &nbsp; **Grey pause** · Idle
+**Tactical** adds approach lines, staging positions and search boundaries when route guides are enabled.
+Use **Highlight route** to focus on a single operation. Hiding personal details also hides these guides.
 
 An order icon appears when you can see and command the group. In remote view, the rule must also allow remote orders.
 **Idle** means you have no visible Bug Manager mission for that group. Factorio may still be moving it.
 
 ### Personal map controls
 
-| Goal | Change in **My map** |
+| Goal | Change in **My Map** |
 | --- | --- |
 | Keep the map quiet | Choose **Counts only** and **Minimum group size → 10+**. Choose **Icons only** for no text. |
-| See more as you zoom in | **Automatic by zoom** moves from icons to counts to team labels. Crowded groups can lose a line or fall back to icons. |
+| See more as you zoom in | **Automatic by map zoom** moves from icons to counts to team labels. Crowded groups can lose a line or fall back to icons. |
 | Shorten detailed labels | **First line only** hides the unit breakdown. **Follow team preset** restores the team style. |
 | Hide one team | Pick a **Source team** and untick **Show this team's markers on my map**. |
 | See active missions | Use **Mission filter**. **All groups with status icons** includes idle groups. **Hide order icons** keeps plain markers. |
@@ -200,62 +174,52 @@ Open **Bug Manager → Administration**. Use **Back to player controls** to retu
 3. Enable **Allow remote view** separately if players should give orders from the map. Review limits and click **Apply**.
 4. In **Sharing**, use **Check a player's access** to inspect an online player's current view without changing their permissions.
 
-**Default limits** · 10 bugs · 256 tiles · 30 seconds per stop · 120 seconds shared cooldown
+**New rule defaults** · 1–10 bugs · 24-tile recruitment radius · 256-tile range · 180-second time limit · 120-second shared cooldown
 
-The first matching grant on the surface determines access and limits. Replacing or disabling that rule stops its order.
-Cooldowns survive restarts. Duplicating a rule leaves order and traitor access off.
+The first matching grant on this surface sets access and limits. A sharing rule alone grants no command rights.
+Replacing or disabling the rule can end its active order. Duplicating a rule leaves both orders and transfers off.
 
 <details>
-<summary><strong>Recruitment, limits and command presets</strong></summary>
+<summary><strong>Advanced settings</strong> · recruitment, intelligence, targets and escorts</summary>
 
-- **Use preset** fills commands. Copying another rule's limits leaves directions and player access separate. Blank command limits inherit the rule defaults.
-- **Include wanderers** admits solo wander commands, including ones a script can imitate. Existing groups and reservations stay protected. Bug API checks up to 256 nearby units. Try the edge of a crowded group.
-- For modded units, enable the rule's unit override and check **Units → Include prototypes**. Keep the total to 64 types. Review non-bug units such as modded soldiers.
-- Set a longer **Player cooldown** to give teammates a turn. Adjust patrol laps, retries, defenders and the surviving percentage that triggers retreat. **Performance** controls server capacity for player orders and nest guards.
-- **Cautious**, **Normal** and **Aggressive** use Attack radii of 8, 12 and 18 tiles. The corresponding Defend and Escort radii are 4, 8 and 14. **Guard radius** and **Escort follow distance** accept 3–24 tiles. Escort updates after 8 tiles by default, at most once every two seconds.
-- A replacement budget of zero disables reinforcements. Manual or automatic replacements cannot exceed the original group size.
-- **Allow cancellation** lets the sender or an authorised admin release the swarm. **Let teammates cancel orders** extends cancellation to teammates authorised for that command. Recall and reinforcement access stay separate.
-- **Recall all swarms** requests returns for active groups, including guards and settlers, and cancels scheduled orders. Confirm only if you intend to affect all those groups. Cooldowns remain.
+**Use preset** selects Escort only, both attacks or all three objectives. Review the direction and players separately.
+Expand **Advanced settings** to edit one section at a time. Resetting a section keeps the rest of the draft.
+
+| Page | Decisions |
+| --- | --- |
+| **Recruitment and withdrawal** | Set the search radius, extra player cooldown, retreat threshold, refill delay and total replacements. Zero replacements disables refills. Return on success requests the walk home. |
+| **Intelligence and movement** | Start with **Coordinated**. Basic checks less often. Tactical and Strategic check more enemies. Custom exposes the decision interval, scan limit, alternative approaches and assembly threshold. |
+| **Combat and targeting** | Set maximum area width and height, pursuit distance, clear interval and target weights. Zero excludes that target category. Charted transit still requires live coverage to search a section. |
+| **Escort options** | Set the maximum follow gap, passive mode, hold permission and grace period after disconnect, death or changing surface. Zero grace releases the escort. |
+| **Limits by order** | Override the size and cooldown for a specific objective. Blank fields inherit the rule. |
+
+**Include wanderers** admits solo wander commands, including ones a script can imitate. Existing groups and reservations stay protected. Searches sample up to 256 units. For modded bugs, enable the unit override and enter their internal names under **Units → Include prototypes**. A rule supports up to 64 recruitable types.
+
+**Allow cancellation** lets the sender or an authorised admin release the swarm. **Team cancellation** extends this to authorised teammates. **Recall all swarms** affects other teams, guards and settlers too.
 
 </details>
 
 ### Navigation profiles
 
-**Administration → Swarms → Navigation** · Choose the team that owns the bugs. Clicking a profile saves it for new orders from all authorised teams. Existing missions, Escort and return trips keep their usual movement.
+In **Administration → Swarms → Navigation**, select the team that owns the bugs.
+**Native** uses Factorio pathfinding. **Adaptive** and **Wide** try short detours.
+**Regional** considers longer crossings. **Route memory** reuses recent observations about approaches and danger.
+**Column** and **Front** organise departures. Exact spacing depends on the unit types, terrain and available room.
 
-| Profile | Use | Bug API |
-| --- | --- | --- |
-| **Native** | Default movement with standard recovery. | 1.3.0+ |
-| **Adaptive** | Check short detours against each unit type near the goal. | 1.5.0+ |
-| **Wide** | Look for extra space first, then try ordinary clearance. | 1.5.0+ |
-| **Regional** | Plan longer crossings and check the path ahead. | 1.6.0+ |
-| **Column** | Send the nearest ranks first, in waves. | 1.7.0+ |
-| **Front** | Spread departures across the direction of travel. | 1.7.0+ |
-| **Route memory** | Recheck nearby routes and avoid recent danger in charted areas. | 1.9.0+ |
-
-All alternatives to Native are experimental. Column and Front can divide more than 25 bugs travelling at least 32 tiles into up to four squads on the first leg. They regroup and share one order and cooldown. Staggered departures can take longer.
-
-**Use native for all teams** temporarily overrides saved choices. **Restore team profiles** brings supported choices back.
-Unavailable navigation profiles fall back to Native.
+For a busy server start with Native. Regional planning and route memory are experimental and can cost more.
+**Use native for all teams** keeps the saved profiles for later. Changes apply to new orders.
 
 ### Combat profiles
 
-**Administration → Swarms → Combat** · Requires Bug API 1.8.0 or later.
-
-Choose the source team and behaviour, then **Review changes → Apply to team**.
-This affects future orders. It grants no additional access.
-
-- **Attack** can prioritise particular targets. Targeting blocking hostile walls requires separate permission.
-- **Defend** favours approaching threats. **Escort** favours enemies near the protected position.
-- **Retreat** can depend on threat per surviving bug. Loss limits and timers still apply.
-- **Replacements** can follow the existing grant, require manual requests or be disabled.
-
-Choose **Native** for ordinary area attacks or if the installed API lacks a saved combat feature.
-Factorio resumes control on release. Keep friendship mutual if the teams should remain peaceful.
+In **Administration → Swarms → Combat**, choose the source team. Select priorities for attacks
+and escorts, behaviour, retreat risk and replacement preferences. Review and apply.
+These settings cannot increase the sharing rule's replacement budget.
+Attacking walls requires explicit permission and eligible hostile walls in the selected area.
+Factorio still handles collisions and combat. Other mods can change or interrupt orders.
 
 ### Manage a team and surface
 
-**Administration → Swarms → Teams** · Select the team, surface and mode. Review the proposed changes before applying.
+**Administration → Swarms → Colonies** · Select the team, surface and mode. Review the proposed changes before applying.
 These features start off and are configured independently of sharing.
 
 | Mode | What changes | Important limit |
@@ -276,7 +240,7 @@ Existing nests and current evolution remain.
 > **A confirmed traitor transfer is permanent.** The bugs may fight back or survive. Disabling the rule or removing the mod leaves them on their new team.
 
 1. Stand near the bugs or, if permitted, centre remote view on them and zoom in. You need live visibility of every selected bug.
-2. Clear your cursor, open **Overview → Mark a traitor** and click one bug or drag around several from the same team.
+2. Clear your cursor, open **Orders → Mark a traitor** and click one bug or drag around several from the same team.
 3. Check the count and destination, then confirm or cancel. **Q** puts the picker away by default. Changing view or surface cancels selection.
 
 <details>
@@ -311,9 +275,10 @@ The server logs confirmed transfers. Review and re-enable affected grants after 
 | **Minimal** | Icons only, with a lower marker cap. |
 | **Balanced** | Name and count. Open **Swarms** for composition. |
 | **Detailed** | A second line with up to three unit types by count and a remainder. |
+| **Tactical** | Detailed groups with objective status and optional route overlays. Up to 96 markers per surface. |
 | **Individual** | One marker per unit within the cap. No grouped entries in **Swarms**. |
 
-Balanced and Detailed reduce text at lower zoom. Saves using the former per-unit Detailed setting keep it under Individual.
+Automatic zoom reduces text in Balanced, Detailed and Tactical. Saves using the former per-unit Detailed setting keep it under Individual.
 
 <details>
 <summary><strong>Examples</strong> · names, colours, marker budgets and nest priority</summary>
@@ -332,10 +297,10 @@ Balanced and Detailed reduce text at lower zoom. Saves using the former per-unit
 | --- | --- |
 | I see blips but no labels | Toggle the map biter, then right-click for filters. Check **Show bug markers**, team caps and the active rule for this surface. |
 | Swarms is empty | Clear the search and check the current surface. Individual markers have no group list. |
-| My map looks stale | Check **Last update**. An admin can inspect `/bug-map status` and queue `/bug-map refresh` while tracking runs. |
+| My Map looks stale | Check **Last update**. An admin can inspect `/bug-map status` and queue `/bug-map refresh` while tracking runs. |
 | Orders or Mark a traitor is missing | Try `/bug-map reset-ui`. Check rule direction, player names, **Admins only**, live visibility and the separate remote grant. |
 | Bugs won't join or leave early | Try a larger idle group away from combat. Check **Include wanderers**, the minimum squad, defenders left behind and modded unit filters. |
-| Bugs stop on the way | Check **Orders** for the failed stop. Try a clearer exit, smaller squad or closer destination. |
+| Bugs stop on the way | Check **Active Orders** for the latest result. Try a clearer exit, smaller squad or closer destination. |
 | Orders are paused | Open **Administration → Server → Diagnostics**. Check versions and choose **Check Bug API again** once compatible. |
 
 If a loaded API stops responding, tracking can continue while new orders pause. Existing references and cooldowns remain.
@@ -344,7 +309,9 @@ An order may finish during the interruption. A missing required mod or startup f
 ## Multiplayer and upgrades
 
 **Before updating**, apply open edits and back up the save with its exact mod versions. Test a copy first.
-When upgrading from 1.3.x, add Bug API on the server and all clients. To roll back, restore the original save and matching mods together.
+Update Bug API to **3.0.0 or later** alongside Manager **4.0.0** on every machine.
+Review **Orders** on each rule. Existing escort access carries over. Older Attack grants do not enable Priority Target or Attack Area.
+Supported older orders can finish, but new orders use the three objectives. To roll back, restore the original save and matching mods together.
 
 Upgrades preserve sharing rules, names, personal settings and player-created tags. Older team-wide Bug Manager tags become personal overlays.
 Older panels close, unsaved drafts are discarded and interrupted tracking restarts.
@@ -364,17 +331,12 @@ Older panels close, unsaved drafts are discarded and interrupted tracking restar
 **Uninstalling** · Run `/bug-map clear`, check for errors, save, stop the server and remove Bug Manager.
 Keep Bug API if another mod uses it. Discovered terrain remains.
 
-<details>
-<summary><strong>Performance and test coverage</strong> · Factorio 2.1.25</summary>
+### Server performance
 
 For a busy server, try **Settings → Mod settings → Map → Performance preset → Low load**.
-Diagnostics separates Bug Manager orders from Bug API totals across all mods. A dash means a counter is unavailable.
-
-- Two connected clients on base and a 91-mod dedicated server exercised independent overlays, revoked access and simultaneous confirmations through scripted interface events. Only one order started. On base, reconnecting preserved personal visibility and the shared cooldown.
-- A separate 91-mod session covered all six commands. Upgrade checks covered 40 archived Bug Manager versions.
-- A controlled 91-mod server tracked 12,000 units with 2,400 assigned to 24 holding orders for 20 minutes of game time. Stopping cleared orders, reservations and markers. No clients were connected during that test. Performance on an established factory will vary.
-
-</details>
+Reduce simultaneous assignments under **Administration → Server → Performance** or choose a lighter decision profile per rule.
+**Diagnostics** separates Bug Manager's activity from Bug API totals across installed mods.
+A dash means a counter is unavailable. Test your actual save before increasing limits.
 
 ## Working with the source
 
