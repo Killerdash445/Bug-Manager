@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="friendly-bug-map/info.json"><strong>Bug Manager 4.0.0</strong></a> ·
+  <a href="friendly-bug-map/info.json"><strong>Bug Manager 4.0.1</strong></a> ·
   Factorio <strong>2.1.25+</strong> (2.1 series) ·
   <a href="https://mods.factorio.com/mod/bug-api"><strong>Bug API 3.0.0+ required</strong></a> ·
   <a href="LICENSE">MIT</a>
@@ -27,7 +27,7 @@
 ## Start here
 
 Install **Bug Manager** and **[Bug API](https://mods.factorio.com/mod/bug-api)** on the server and every client.
-Use the same pair on every machine. Bug Manager 4.0.0 requires **Bug API 3.0.0 or later**.
+Use the same pair on every machine. Bug Manager 4.0.1 requires **Bug API 3.0.0 or later**.
 Space Age is optional. See the [upgrade notes](#multiplayer-and-upgrades) before loading an existing world.
 
 > [!IMPORTANT]
@@ -309,7 +309,7 @@ An order may finish during the interruption. A missing required mod or startup f
 ## Multiplayer and upgrades
 
 **Before updating**, apply open edits and back up the save with its exact mod versions. Test a copy first.
-Update Bug API to **3.0.0 or later** alongside Manager **4.0.0** on every machine.
+Update Bug API to **3.0.0 or later** alongside Manager **4.0.1** on every machine.
 Review **Orders** on each rule. Existing escort access carries over. Older Attack grants do not enable Priority Target or Attack Area.
 Supported older orders can finish, but new orders use the three objectives. To roll back, restore the original save and matching mods together.
 
